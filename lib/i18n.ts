@@ -57,6 +57,11 @@ const translations = {
       whatToImprove: "What to improve",
       yourAnswer: "Your answer",
       startRevision: "Start Revision",
+      chooseFrame: "Choose a framework",
+      frameSubtitle: "Select one to guide your revision",
+      recommended: "Recommended for you",
+      useThis: "Use this",
+      otherOptions: "Other options",
     },
     revision: {
       title: "Revise your explanation",
@@ -68,6 +73,7 @@ const translations = {
       yourRevision: "Your revised explanation",
       placeholder: "Use the scaffold questions above as a guide. Rewrite in your own voice...",
       compareBtn: "Compare versions",
+      addressTip: "Try to address each point as you rewrite below.",
     },
     compare: {
       title: "See how you improved",
@@ -167,6 +173,11 @@ const translations = {
       whatToImprove: "需要改进的地方",
       yourAnswer: "你的回答",
       startRevision: "开始修改",
+      chooseFrame: "选择框架",
+      frameSubtitle: "选择一个来引导你的修改",
+      recommended: "为你推荐",
+      useThis: "使用这个",
+      otherOptions: "其他选项",
     },
     revision: {
       title: "修改你的解释",
@@ -178,6 +189,7 @@ const translations = {
       yourRevision: "你的修改版本",
       placeholder: "以上方引导问题为参考，用你自己的方式重新表达……",
       compareBtn: "对比两个版本",
+      addressTip: "在下方修改时尝试逐一回应这些要点。",
     },
     compare: {
       title: "看看你的进步",

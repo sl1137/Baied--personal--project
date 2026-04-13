@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -18,49 +18,54 @@ const emptySession = (mode: Mode): Session => ({
 
 // ─── Shared UI ────────────────────────────────────────────────────────────────
 
-function PageShell({ step, children }: { step: PracticeStep; children: React.ReactNode }) {
+function PageShell({
+  step,
+  onBack,
+  children,
+}: {
+  step: PracticeStep;
+  onBack?: () => void;
+  children: React.ReactNode;
+}) {
   const { t, arr } = useLanguage();
   const steps: PracticeStep[] = ["setup", "explain", "feedback", "revision", "compare"];
   const stepLabels = arr("steps");
   const currentIndex = steps.indexOf(step);
 
   return (
-    <div className="flex flex-col min-h-screen">
-      <header className="px-8 py-5 border-b border-stone-200 flex items-center justify-between">
-        <Link href="/" className="text-stone-900 font-semibold tracking-tight text-lg hover:opacity-70">
+    <div className="flex flex-col min-h-screen bg-gray-50">
+      <header className="px-8 py-4 bg-white border-b border-zinc-100 flex items-center justify-between sticky top-0 z-20">
+        <Link href="/" className="text-zinc-900 font-semibold tracking-tight text-base hover:opacity-60 transition-opacity">
           Structure Coach
         </Link>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5">
-            {steps.map((s, i) => (
-              <div key={s} className="flex items-center gap-1.5">
-                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${
-                  i <= currentIndex ? "bg-stone-900 text-white" : "bg-stone-100 text-stone-400"
-                }`}>
-                  {i < currentIndex ? (
-                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                      <path d="M2 5l2.5 2.5L8 3" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  ) : i + 1}
-                </div>
-                {i < steps.length - 1 && (
-                  <div className={`w-4 h-px ${i < currentIndex ? "bg-stone-400" : "bg-stone-200"}`} />
-                )}
-              </div>
-            ))}
-            <span className="ml-2 text-xs text-stone-400">{stepLabels[currentIndex]}</span>
-          </div>
+        <div className="flex items-center gap-6">
+          {/* Progress */}
           <LangToggle />
         </div>
       </header>
-      <main className="flex-1 flex flex-col items-center px-6 py-10">
-        <div className="w-full max-w-2xl">
-          <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-stone-400 hover:text-stone-700 mb-8">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M9 2L5 7l4 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {t("nav.backToHome")}
-          </Link>
+
+      <main className="flex-1 flex flex-col items-center px-4 py-10">
+        <div className="w-full max-w-5xl">
+          <div className="mb-8">
+            {onBack ? (
+              <button
+                onClick={onBack}
+                className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-700 transition-colors"
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M9 2L5 7l4 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Back
+              </button>
+            ) : (
+              <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-700 transition-colors">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M9 2L5 7l4 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {t("nav.backToHome")}
+              </Link>
+            )}
+          </div>
           {children}
         </div>
       </main>
@@ -72,11 +77,11 @@ function Btn({ children, onClick, disabled, variant = "primary", loading }: {
   children: React.ReactNode; onClick?: () => void; disabled?: boolean;
   variant?: "primary" | "secondary" | "ghost"; loading?: boolean;
 }) {
-  const base = "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed";
+  const base = "inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-all";
   const variants = {
-    primary: "bg-stone-900 text-white hover:bg-stone-700",
-    secondary: "bg-stone-100 text-stone-700 hover:bg-stone-200",
-    ghost: "text-stone-500 hover:text-stone-900 hover:bg-stone-100",
+    primary: "bg-zinc-900 text-white hover:bg-zinc-700 active:bg-zinc-800",
+    secondary: "bg-zinc-100 text-zinc-700 hover:bg-zinc-200",
+    ghost: "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100",
   };
   return (
     <button className={`${base} ${variants[variant]}`} onClick={onClick} disabled={disabled || loading}>
@@ -99,6 +104,122 @@ function ArrowRight() {
   );
 }
 
+// ─── Voice Input ──────────────────────────────────────────────────────────────
+
+function VoiceMicBtn({ onAppend }: { onAppend: (text: string) => void }) {
+  const [listening, setListening] = useState(false);
+  const [interim, setInterim] = useState("");
+  const recRef = useRef<any>(null);
+
+  const supported = typeof window !== "undefined" &&
+    ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+
+  const start = () => {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+
+    rec.onstart = () => setListening(true);
+    rec.onend = () => { setListening(false); setInterim(""); };
+    rec.onerror = () => { setListening(false); setInterim(""); };
+    rec.onresult = (e: any) => {
+      let interimBuf = "";
+      let finalBuf = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalBuf += t;
+        else interimBuf += t;
+      }
+      if (finalBuf) onAppend(finalBuf);
+      setInterim(interimBuf);
+    };
+
+    recRef.current = rec;
+    rec.start();
+  };
+
+  const stop = () => recRef.current?.stop();
+
+  if (!supported) return null;
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {interim && (
+        <p className="text-xs text-zinc-400 italic px-1">{interim}…</p>
+      )}
+      <button
+        type="button"
+        onClick={listening ? stop : start}
+        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${
+          listening
+            ? "bg-red-50 text-red-500 border-red-200 hover:bg-red-100"
+            : "bg-white text-zinc-500 border-zinc-200 hover:border-zinc-400 hover:text-zinc-700"
+        }`}
+      >
+        {listening ? (
+          <>
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            Stop recording
+          </>
+        ) : (
+          <>
+            <svg width="11" height="13" viewBox="0 0 11 13" fill="none">
+              <rect x="3" y="0.5" width="5" height="7" rx="2.5" fill="currentColor"/>
+              <path d="M1 6.5a4.5 4.5 0 009 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+              <path d="M5.5 11v1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+            </svg>
+            Speak
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
+
+// ─── Frame Visual — clean numbered steps ──────────────────────────────────────
+
+function FrameVisual({ frame, compact = false, minimal = false }: { frame: Frame; compact?: boolean; minimal?: boolean }) {
+  const cols = frame.scaffolds.slice(0, 4);
+  return (
+    <div>
+      {/* Step row — same grid as text so dots center over columns */}
+      <div
+        className={`grid relative ${minimal ? "" : "mb-3"}`}
+        style={{ gridTemplateColumns: `repeat(${cols.length}, 1fr)` }}
+      >
+        {/* Connecting line behind dots — centered between first and last dot */}
+        <div
+          className="absolute top-[18px] h-px bg-zinc-200 z-0"
+          style={{ left: `${50 / cols.length}%`, right: `${50 / cols.length}%` }}
+        />
+        {cols.map((_, i) => (
+          <div key={i} className="flex flex-col items-center relative z-10">
+            <p className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest mb-1.5">
+              Step {i + 1}
+            </p>
+            <div className="w-2 h-2 rounded-full bg-zinc-900" />
+          </div>
+        ))}
+      </div>
+
+      {/* Questions — hidden in minimal mode */}
+      {!minimal && (
+        <div
+          className="grid gap-x-4"
+          style={{ gridTemplateColumns: `repeat(${cols.length}, 1fr)` }}
+        >
+          {cols.map((scaffold, i) => (
+            <p key={i} className={`text-center text-zinc-600 leading-relaxed ${compact ? "text-[11px]" : "text-xs"}`}>
+              {scaffold}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Scenario card ─────────────────────────────────────────────────────────────
 
 function ScenarioCard({ scenario, selected, onSelect }: {
@@ -107,18 +228,18 @@ function ScenarioCard({ scenario, selected, onSelect }: {
   return (
     <button
       onClick={() => onSelect(scenario)}
-      className={`w-full text-left rounded-2xl border p-4 cursor-pointer min-h-[96px] flex flex-col ${
-        selected ? "border-stone-900 bg-stone-50 shadow-sm" : "border-stone-200 bg-white hover:border-stone-400"
+      className={`w-full text-left rounded-2xl border p-4 cursor-pointer min-h-[96px] flex flex-col transition-all ${
+        selected ? "border-zinc-900 bg-white shadow-sm" : "border-zinc-200 bg-white hover:border-zinc-400"
       }`}
     >
-      <p className={`text-sm font-semibold mb-1 ${selected ? "text-stone-900" : "text-stone-800"}`}>
+      <p className={`text-sm font-semibold mb-1 ${selected ? "text-zinc-900" : "text-zinc-800"}`}>
         {scenario.title}
       </p>
-      <p className="text-xs text-stone-500 leading-snug flex-1">{scenario.description}</p>
-      <div className="mt-3 pt-3 border-t border-stone-100 flex flex-wrap gap-1.5">
+      <p className="text-xs text-zinc-500 leading-snug flex-1">{scenario.description}</p>
+      <div className="mt-3 pt-3 border-t border-zinc-100 flex flex-wrap gap-1.5">
         {scenario.preset.suggestedFocusTags.map((tag) => (
           <span key={tag} className={`text-xs px-2 py-0.5 rounded-full border ${
-            selected ? "bg-stone-900 text-white border-stone-900" : "bg-stone-50 text-stone-500 border-stone-200"
+            selected ? "bg-zinc-900 text-white border-zinc-900" : "bg-zinc-50 text-zinc-500 border-zinc-200"
           }`}>{tag}</span>
         ))}
       </div>
@@ -133,27 +254,39 @@ function ScenarioSetup({ session, onChange, onNext }: {
 }) {
   const { t } = useLanguage();
   const [selectedId, setSelectedId] = useState<string | undefined>(session.scenarioId);
+  const [modalScenario, setModalScenario] = useState<Scenario | null>(null);
+  const [topicDraft, setTopicDraft] = useState(session.oneLineGoal || "");
   const customScenarios = getCustomScenarios();
 
   const handleSelect = (scenario: Scenario) => {
-    setSelectedId(scenario.id);
-    onChange({
-      scenarioId: scenario.id, scenarioTitle: scenario.title,
-      taskType: scenario.preset.taskType, audience: scenario.preset.audience,
-      oneLineGoal: scenario.preset.exampleGoal, focusTags: scenario.preset.suggestedFocusTags,
-    });
+    setTopicDraft("");
+    setModalScenario(scenario);
   };
+
+  const handleConfirm = () => {
+    if (!modalScenario || !topicDraft.trim()) return;
+    setSelectedId(modalScenario.id);
+    onChange({
+      scenarioId: modalScenario.id, scenarioTitle: modalScenario.title,
+      taskType: modalScenario.preset.taskType, audience: modalScenario.preset.audience,
+      oneLineGoal: topicDraft.trim(), focusTags: modalScenario.preset.suggestedFocusTags,
+    });
+    setModalScenario(null);
+    onNext();
+  };
+
+  const handleDismiss = () => setModalScenario(null);
 
   return (
     <div>
       <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-stone-900 mb-2">{t("setup.scenario.title")}</h1>
-        <p className="text-stone-500">{t("setup.scenario.subtitle")}</p>
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-2">{t("setup.scenario.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("setup.scenario.subtitle")}</p>
       </div>
 
       {customScenarios.length > 0 && (
         <div className="mb-6">
-          <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-3">{t("setup.scenario.myScenarios")}</p>
+          <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("setup.scenario.myScenarios")}</p>
           <div className="grid grid-cols-2 gap-3">
             {customScenarios.map((s) => (
               <ScenarioCard key={s.id} scenario={s} selected={selectedId === s.id} onSelect={handleSelect} />
@@ -163,7 +296,7 @@ function ScenarioSetup({ session, onChange, onNext }: {
       )}
 
       <div className="mb-6">
-        <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-3">{t("setup.scenario.career")}</p>
+        <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("setup.scenario.career")}</p>
         <div className="grid grid-cols-2 gap-3">
           {SCENARIOS_BY_CATEGORY.career.map((s) => (
             <ScenarioCard key={s.id} scenario={s} selected={selectedId === s.id} onSelect={handleSelect} />
@@ -172,7 +305,7 @@ function ScenarioSetup({ session, onChange, onNext }: {
       </div>
 
       <div className="mb-8">
-        <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-3">{t("setup.scenario.academic")}</p>
+        <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("setup.scenario.academic")}</p>
         <div className="grid grid-cols-2 gap-3">
           {SCENARIOS_BY_CATEGORY.academic.map((s) => (
             <ScenarioCard key={s.id} scenario={s} selected={selectedId === s.id} onSelect={handleSelect} />
@@ -180,9 +313,44 @@ function ScenarioSetup({ session, onChange, onNext }: {
         </div>
       </div>
 
-      <div className="flex justify-end">
-        <Btn onClick={onNext} disabled={!selectedId}>{t("setup.scenario.startBtn")} <ArrowRight /></Btn>
-      </div>
+      {/* Modal */}
+      {modalScenario && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(0,0,0,0.4)", backdropFilter: "blur(4px)" }}
+          onClick={handleDismiss}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl w-full max-w-lg p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5">
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-1">
+                {modalScenario.title}
+              </p>
+              <p className="text-zinc-500 text-sm">{modalScenario.description}</p>
+            </div>
+
+            <label className="block text-base font-semibold text-zinc-900 mb-3">
+              What specifically will you explain?
+            </label>
+            <textarea
+              value={topicDraft}
+              onChange={(e) => setTopicDraft(e.target.value)}
+              placeholder={modalScenario.preset.exampleGoal}
+              className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-zinc-900 placeholder:text-zinc-300 text-sm focus:outline-none focus:border-zinc-900 mb-6 resize-none min-h-[100px]"
+              autoFocus
+            />
+
+            <div className="flex gap-3 justify-end">
+              <Btn variant="ghost" onClick={handleDismiss}>Cancel</Btn>
+              <Btn onClick={handleConfirm} disabled={!topicDraft.trim()}>
+                {t("setup.scenario.startBtn")} <ArrowRight />
+              </Btn>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -226,19 +394,19 @@ function RandomSetup({ session, onChange, onNext }: {
   return (
     <div>
       <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-stone-900 mb-2">{t("setup.random.title")}</h1>
-        <p className="text-stone-500">{t("setup.random.subtitle")}</p>
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-2">{t("setup.random.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("setup.random.subtitle")}</p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-stone-200 p-6 mb-4">
-        <p className="text-sm font-medium text-stone-700 mb-3">{t("setup.random.topicArea")}</p>
+      <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-4">
+        <p className="text-sm font-medium text-zinc-700 mb-3">{t("setup.random.topicArea")}</p>
         <div className="flex flex-wrap gap-2">
           {TOPIC_CATEGORIES.map((cat) => (
             <button key={cat.id} onClick={() => setSelectedCategory(cat.id)}
-              className={`px-4 py-2 rounded-full text-sm border cursor-pointer ${
+              className={`px-4 py-2 rounded-full text-sm border cursor-pointer transition-colors ${
                 selectedCategory === cat.id
-                  ? "border-stone-900 bg-stone-900 text-white"
-                  : "border-stone-200 text-stone-600 hover:border-stone-400"
+                  ? "border-zinc-900 bg-zinc-900 text-white"
+                  : "border-zinc-200 text-zinc-600 hover:border-zinc-400"
               }`}>
               {cat.emoji} {cat.label}
             </button>
@@ -246,20 +414,20 @@ function RandomSetup({ session, onChange, onNext }: {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-stone-200 p-6 mb-6">
-        <p className="text-sm font-medium text-stone-700 mb-3">
-          {t("setup.random.keyword")} <span className="text-stone-400 font-normal">{t("setup.random.optional")}</span>
+      <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
+        <p className="text-sm font-medium text-zinc-700 mb-3">
+          {t("setup.random.keyword")} <span className="text-zinc-400 font-normal">{t("setup.random.optional")}</span>
         </p>
         <input type="text" value={keyword} onChange={(e) => setKeyword(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && selectedCategory && handleGenerate()}
           placeholder={selectedCat?.examples.slice(0, 2).join(", ") || "e.g. machine learning, behavioral economics..."}
-          className="w-full px-4 py-3 rounded-xl border border-stone-200 text-stone-900 placeholder:text-stone-300 text-sm focus:outline-none focus:border-stone-400"
+          className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-zinc-900 placeholder:text-zinc-300 text-sm focus:outline-none focus:border-zinc-400"
         />
       </div>
 
       {generatedQuestion && (
-        <div className="bg-stone-900 rounded-2xl p-6 mb-6">
-          <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-3">{t("setup.random.yourQuestion")}</p>
+        <div className="bg-zinc-900 rounded-2xl p-6 mb-6">
+          <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("setup.random.yourQuestion")}</p>
           <p className="text-white text-base leading-relaxed">{generatedQuestion}</p>
         </div>
       )}
@@ -325,28 +493,28 @@ function CustomSetup({ session, onChange, onNext }: {
   return (
     <div>
       <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-stone-900 mb-2">{t("setup.custom.title")}</h1>
-        <p className="text-stone-500">{t("setup.custom.subtitle")}</p>
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-2">{t("setup.custom.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("setup.custom.subtitle")}</p>
       </div>
 
       {!polished ? (
         <>
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 mb-4">
-            <label className="block text-sm font-medium text-stone-700 mb-3">{t("setup.custom.whatPractice")}</label>
+          <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-4">
+            <label className="block text-sm font-medium text-zinc-700 mb-3">{t("setup.custom.whatPractice")}</label>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)}
               placeholder={t("setup.custom.placeholder")}
-              className="w-full min-h-[120px] text-stone-900 placeholder:text-stone-300 text-sm leading-relaxed focus:outline-none"
+              className="w-full min-h-[120px] text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none"
               autoFocus />
           </div>
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 mb-6">
-            <label className="block text-sm font-medium text-stone-700 mb-3">{t("setup.custom.category")}</label>
+          <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
+            <label className="block text-sm font-medium text-zinc-700 mb-3">Context</label>
             <div className="grid grid-cols-2 gap-2">
               {(["career", "academic"] as const).map((cat) => (
                 <button key={cat} onClick={() => setCategory(cat)}
-                  className={`px-4 py-3 rounded-xl border text-sm cursor-pointer ${
+                  className={`px-4 py-3 rounded-xl border text-sm cursor-pointer transition-colors ${
                     category === cat
-                      ? "border-stone-900 bg-stone-50 text-stone-900 font-medium"
-                      : "border-stone-200 text-stone-600 hover:border-stone-300"
+                      ? "border-zinc-900 bg-zinc-50 text-zinc-900 font-medium"
+                      : "border-zinc-200 text-zinc-600 hover:border-zinc-300"
                   }`}>
                   {cat === "career" ? t("common.career") : t("common.academic")}
                 </button>
@@ -356,26 +524,26 @@ function CustomSetup({ session, onChange, onNext }: {
           {error && <p className="text-sm text-red-500 mb-4">{error}</p>}
           <div className="flex justify-end">
             <Btn onClick={handlePolish} disabled={description.trim().length <= 10} loading={polishing}>
-              {t("setup.custom.polishBtn")} <ArrowRight />
+              Refine this scenario <ArrowRight />
             </Btn>
           </div>
         </>
       ) : (
         <>
-          <div className="bg-white rounded-2xl border border-stone-900 p-6 mb-4">
-            <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-4">{t("setup.custom.yourScenario")}</p>
-            <p className="font-semibold text-stone-900 text-base mb-1">{polished.title}</p>
-            <p className="text-sm text-stone-500 mb-4">{polished.description}</p>
+          <div className="bg-white rounded-2xl border-2 border-zinc-900 p-6 mb-4">
+            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-4">Your scenario</p>
+            <p className="font-semibold text-zinc-900 text-base mb-1">{polished.title}</p>
+            <p className="text-sm text-zinc-500 mb-4">{polished.description}</p>
             <div className="flex flex-wrap gap-2">
               {(polished.preset as Scenario["preset"])?.suggestedFocusTags?.map((tag) => (
-                <span key={tag} className="text-xs bg-stone-900 text-white px-2.5 py-1 rounded-full">{tag}</span>
+                <span key={tag} className="text-xs bg-zinc-900 text-white px-2.5 py-1 rounded-full">{tag}</span>
               ))}
             </div>
           </div>
           <div className="flex items-center gap-3 mb-6 px-1">
             <button onClick={() => setSaveToLibrary(!saveToLibrary)}
-              className={`w-5 h-5 rounded border flex items-center justify-center cursor-pointer flex-shrink-0 ${
-                saveToLibrary ? "bg-stone-900 border-stone-900" : "border-stone-300"
+              className={`w-5 h-5 rounded border flex items-center justify-center cursor-pointer flex-shrink-0 transition-colors ${
+                saveToLibrary ? "bg-zinc-900 border-zinc-900" : "border-zinc-300"
               }`}>
               {saveToLibrary && (
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
@@ -383,10 +551,10 @@ function CustomSetup({ session, onChange, onNext }: {
                 </svg>
               )}
             </button>
-            <span className="text-sm text-stone-600">{t("setup.custom.saveToLibrary")}</span>
+            <span className="text-sm text-zinc-600">Save to my scenarios</span>
           </div>
           <div className="flex justify-between">
-            <Btn variant="ghost" onClick={() => setPolished(null)}>{t("setup.custom.editBtn")}</Btn>
+            <Btn variant="ghost" onClick={() => setPolished(null)}>Edit</Btn>
             <Btn onClick={handleStart}>{t("setup.custom.startBtn")} <ArrowRight /></Btn>
           </div>
         </>
@@ -405,38 +573,45 @@ function ExplainStep({ session, onChange, onNext }: {
 
   return (
     <div>
-      <div className="mb-8">
-        {session.mode === "random" && session.randomQuestion ? (
-          <div className="bg-stone-900 rounded-2xl px-6 py-5 mb-6">
-            <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-2">{t("explain.yourQuestion")}</p>
-            <p className="text-white text-base leading-relaxed">{session.randomQuestion}</p>
-          </div>
-        ) : session.scenarioTitle ? (
-          <div className="bg-stone-50 rounded-xl border border-stone-200 px-4 py-3 mb-6">
-            <span className="font-medium text-stone-800 text-sm">{session.scenarioTitle}</span>
-            {session.focusTags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {session.focusTags.map((tag) => (
-                  <span key={tag} className="text-xs bg-white border border-stone-200 text-stone-500 px-2 py-0.5 rounded-full">{tag}</span>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : null}
-        <h1 className="text-3xl font-semibold text-stone-900 mb-2">{t("explain.title")}</h1>
-        <p className="text-stone-500">{t("explain.subtitle")}</p>
+      {session.mode === "random" && session.randomQuestion ? (
+        <div className="bg-zinc-900 rounded-2xl px-6 py-5 mb-8">
+          <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-2">{t("explain.yourQuestion")}</p>
+          <p className="text-white text-base leading-relaxed">{session.randomQuestion}</p>
+        </div>
+      ) : session.oneLineGoal ? (
+        <div className="bg-zinc-900 rounded-2xl px-6 py-5 mb-8">
+          {session.scenarioTitle && (
+            <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest mb-2">{session.scenarioTitle}</p>
+          )}
+          <p className="text-white text-base leading-relaxed">{session.oneLineGoal}</p>
+          {session.focusTags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {session.focusTags.map((tag) => (
+                <span key={tag} className="text-xs bg-zinc-800 border border-zinc-700 text-zinc-400 px-2 py-0.5 rounded-full">{tag}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-2">{t("explain.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("explain.subtitle")}</p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-stone-200 p-6 mb-8">
+      <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
         <textarea value={session.v1Text} onChange={(e) => onChange({ v1Text: e.target.value })}
           placeholder={t("explain.placeholder")}
-          className="w-full min-h-[220px] text-stone-900 placeholder:text-stone-300 text-base leading-relaxed focus:outline-none"
+          className="w-full min-h-[240px] text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none"
           autoFocus />
-        <div className="flex justify-between items-center mt-3 pt-3 border-t border-stone-100">
-          <span className="text-xs text-stone-400">{session.v1Text.length} {t("explain.chars")}</span>
-          {session.v1Text.length > 0 && session.v1Text.length < 20 && (
-            <span className="text-xs text-amber-500">{t("explain.tooShort")}</span>
-          )}
+        <div className="flex justify-between items-center mt-4 pt-4 border-t border-zinc-100">
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-zinc-400">{session.v1Text.length} {t("explain.chars")}</span>
+            {session.v1Text.length > 0 && session.v1Text.length < 20 && (
+              <span className="text-xs text-amber-500">{t("explain.tooShort")}</span>
+            )}
+          </div>
+          <VoiceMicBtn onAppend={(text) => onChange({ v1Text: session.v1Text + (session.v1Text ? " " : "") + text })} />
         </div>
       </div>
 
@@ -452,71 +627,127 @@ function ExplainStep({ session, onChange, onNext }: {
 function FeedbackStep({ session, onChooseFrame }: { session: Session; onChooseFrame: (f: Frame) => void }) {
   const { t } = useLanguage();
   const feedback = session.feedback!;
+  const recIdx = feedback.recommendedFrameIndex ?? 0;
+  const [showAlternatives, setShowAlternatives] = useState(false);
+
+  const recommendedFrame = feedback.suggestedFrames[recIdx];
+  const alternativeFrames = feedback.suggestedFrames.filter((_, i) => i !== recIdx);
 
   return (
-    <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-stone-900 mb-2">{t("feedback.title")}</h1>
-        <p className="text-stone-500">{t("feedback.subtitle")}</p>
+    <div className="space-y-5 max-w-3xl mx-auto">
+      <div>
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-1">{t("feedback.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("feedback.subtitle")}</p>
       </div>
 
-      <div className="bg-stone-100 rounded-2xl px-6 py-5 mb-4">
-        <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-2">{t("feedback.overallRead")}</p>
-        <p className="text-stone-800 leading-relaxed">{feedback.overallRead}</p>
+      {/* Overall read */}
+      <div className="bg-white rounded-2xl border border-zinc-200 px-6 py-5">
+        <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-2">{t("feedback.overallRead")}</p>
+        <p className="text-zinc-700 text-sm leading-relaxed">{feedback.overallRead}</p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-stone-200 px-6 py-5 mb-4">
-        <p className="text-xs font-medium text-emerald-600 uppercase tracking-wider mb-3">{t("feedback.whatsWorking")}</p>
-        <ul className="space-y-2">
-          {feedback.strengths.map((s, i) => (
-            <li key={i} className="flex items-start gap-3 text-sm text-stone-700">
-              <div className="w-5 h-5 rounded-full bg-emerald-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <svg width="9" height="9" viewBox="0 0 9 9" fill="none"><path d="M1.5 4.5l2 2L7 2" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      {/* Strengths + Improvements */}
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl border border-zinc-200 px-5 py-5">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-1.5 h-4 rounded-full bg-emerald-400" />
+            <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">{t("feedback.whatsWorking")}</p>
+          </div>
+          <ul className="space-y-2.5">
+            {feedback.strengths.map((s, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm text-zinc-600 leading-relaxed">
+                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0" />
+                {s}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-zinc-200 px-5 py-5">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-1.5 h-4 rounded-full bg-amber-400" />
+            <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">{t("feedback.whatToImprove")}</p>
+          </div>
+          <ul className="space-y-2.5">
+            {feedback.improvements.map((imp, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm text-zinc-600 leading-relaxed">
+                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
+                {imp}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {/* Section divider */}
+      <div className="flex items-center gap-4 py-2">
+        <div className="flex-1 h-px bg-zinc-200" />
+        <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest whitespace-nowrap">
+          {t("feedback.chooseFrame")}
+        </span>
+        <div className="flex-1 h-px bg-zinc-200" />
+      </div>
+
+      {/* Recommendation reason */}
+      {feedback.recommendationReason && (
+        <p className="text-sm text-zinc-500 text-center">{feedback.recommendationReason}</p>
+      )}
+
+      {/* Recommended frame — main CTA */}
+      {recommendedFrame && (
+        <button onClick={() => onChooseFrame(recommendedFrame)} className="w-full text-left group">
+          <div className="bg-white rounded-2xl border-2 border-zinc-900 overflow-hidden hover:shadow-md hover: transition-all">
+            <div className="flex items-center justify-between px-5 py-3 bg-zinc-900">
+              <div className="flex items-center gap-2">
+                <div className="w-1.5 h-1.5 rounded-full bg-blue-200" />
+                <span className="text-xs font-medium text-white">{t("feedback.recommended")}</span>
               </div>
-              {s}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-stone-200 px-6 py-5 mb-8">
-        <p className="text-xs font-medium text-amber-600 uppercase tracking-wider mb-3">{t("feedback.whatToImprove")}</p>
-        <ul className="space-y-2">
-          {feedback.improvements.map((imp, i) => (
-            <li key={i} className="flex items-start gap-3 text-sm text-stone-700">
-              <div className="w-5 h-5 rounded-full bg-amber-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <svg width="9" height="9" viewBox="0 0 9 9" fill="none"><path d="M4.5 2v3M4.5 7h.01" stroke="#d97706" strokeWidth="1.5" strokeLinecap="round" /></svg>
-              </div>
-              {imp}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <h2 className="text-base font-semibold text-stone-900 mb-1">{t("feedback.chooseFrame")}</h2>
-      <p className="text-sm text-stone-500 mb-4">{t("feedback.frameSubtitle")}</p>
-      <div className="space-y-3">
-        {feedback.suggestedFrames.map((frame, i) => (
-          <button key={i} onClick={() => onChooseFrame(frame)}
-            className="w-full text-left bg-white rounded-2xl border border-stone-200 px-6 py-5 hover:border-stone-900 hover:shadow-sm cursor-pointer group">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="font-semibold text-stone-900 mb-1">{frame.title}</p>
-                <p className="text-sm text-stone-500 mb-3">{frame.description}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {frame.scaffolds.map((s, si) => (
-                    <span key={si} className="text-xs bg-stone-50 border border-stone-200 text-stone-600 px-2.5 py-1 rounded-full">{s}</span>
-                  ))}
-                </div>
-              </div>
-              <div className="w-7 h-7 rounded-full border border-stone-200 flex items-center justify-center flex-shrink-0 group-hover:border-stone-900 group-hover:bg-stone-900 mt-0.5">
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" className="text-stone-400 group-hover:text-white">
-                  <path d="M2 5h6M5 2l3 3-3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              <span className="text-xs text-zinc-400 group-hover:text-white transition-colors flex items-center gap-1">
+                {t("feedback.useThis")}
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path d="M2.5 6h7M6 2.5L9.5 6 6 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-              </div>
+              </span>
             </div>
-          </button>
-        ))}
+            <div className="p-5">
+              <p className="font-semibold text-zinc-900 mb-1">{recommendedFrame.title}</p>
+              <p className="text-xs text-zinc-500 mb-5">{recommendedFrame.description}</p>
+              <FrameVisual frame={recommendedFrame} />
+            </div>
+          </div>
+        </button>
+      )}
+
+      {/* Alternatives — collapsed */}
+      <div className="rounded-2xl border border-zinc-200 overflow-hidden bg-white">
+        <button
+          onClick={() => setShowAlternatives(!showAlternatives)}
+          className="w-full flex items-center justify-between px-5 py-4 hover:bg-zinc-50 transition-colors outline-none focus:outline-none"
+        >
+          <span className="text-sm text-zinc-600">{t("feedback.otherOptions")} ({alternativeFrames.length})</span>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+            className={`text-zinc-400 transition-transform duration-200 ${showAlternatives ? "rotate-180" : ""}`}>
+            <path d="M3 5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+
+        {showAlternatives && (
+          <div className="border-t border-zinc-100 divide-y divide-zinc-100">
+            {alternativeFrames.map((frame, i) => (
+              <button key={i} onClick={() => onChooseFrame(frame)}
+                className="w-full text-left px-5 py-4 bg-white hover:bg-zinc-50 transition-colors flex items-start justify-between gap-4 group">
+                <div className="flex-1">
+                  <p className="font-medium text-zinc-900 text-sm mb-0.5">{frame.title}</p>
+                  <p className="text-xs text-zinc-500">{frame.description}</p>
+                </div>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                  className="text-zinc-300 group-hover:text-zinc-600 flex-shrink-0 mt-0.5 transition-colors">
+                  <path d="M3 7h8M7 3l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -529,41 +760,81 @@ function RevisionStep({ session, onChange, onNext }: {
 }) {
   const { t } = useLanguage();
   const frame = session.chosenFrame!;
+  const improvements = session.feedback?.improvements ?? [];
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-stone-900 mb-2">{t("revision.title")}</h1>
-        <p className="text-stone-500">{t("revision.subtitle")}</p>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-1">{t("revision.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("revision.subtitle")}</p>
       </div>
 
-      <div className="bg-stone-900 rounded-2xl px-6 py-5 mb-6">
-        <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-2">{t("revision.yourFrame")}</p>
-        <p className="font-semibold text-white mb-3">{frame.title}</p>
-        <div className="space-y-2">
-          {frame.scaffolds.map((s, i) => (
-            <div key={i} className="flex items-start gap-2.5 text-sm text-stone-300">
-              <span className="text-stone-500 font-medium flex-shrink-0">{i + 1}.</span>{s}
+      {/* Top row: Frame + Points to address — equal height */}
+      <div className="grid lg:grid-cols-2 gap-5 mb-5 items-stretch">
+        {/* Recommended Frame */}
+        <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden flex flex-col">
+          <div className="bg-zinc-900 px-5 py-3.5">
+            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-0.5">{t("revision.recommendedFrame")}</p>
+            <p className="text-white font-semibold text-sm">{frame.title}</p>
+          </div>
+          <div className="px-5 py-4 flex-1 flex items-center">
+            <div className="w-full"><FrameVisual frame={frame} compact /></div>
+          </div>
+        </div>
+
+        {/* Points to address */}
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 flex flex-col">
+          <p className="text-[10px] font-semibold text-amber-600 uppercase tracking-widest mb-3">{t("revision.toImprove")}</p>
+          {improvements.length > 0 ? (
+            <ul className="space-y-2.5">
+              {improvements.map((imp, i) => (
+                <li key={i} className="flex items-start gap-2 text-[11px] text-amber-800 leading-relaxed">
+                  <span className="mt-1 w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
+                  {imp}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[11px] text-amber-700 italic">No specific points to address.</p>
+          )}
+          <p className="mt-auto pt-3 text-[10px] text-amber-600/80 italic">
+            {t("revision.addressTip")}
+          </p>
+        </div>
+      </div>
+
+      {/* Bottom: Original answer vs Revised — side by side in one card */}
+      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
+        <div className="grid grid-cols-2 divide-x divide-zinc-100 min-h-[520px]">
+          {/* Original answer */}
+          <div className="p-5 flex flex-col">
+            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("revision.yourOriginal")}</p>
+            <p className="text-xs text-zinc-500 leading-relaxed whitespace-pre-wrap flex-1">{session.v1Text}</p>
+          </div>
+
+          {/* Revised explanation */}
+          <div className="flex flex-col">
+            <div className="px-5 pt-5 pb-3 border-b border-zinc-100">
+              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">{t("revision.yourRevision")}</p>
             </div>
-          ))}
+            <textarea
+              value={session.v2Text}
+              onChange={(e) => onChange({ v2Text: e.target.value })}
+              placeholder={t("revision.placeholder")}
+              className="flex-1 w-full px-5 py-4 text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none min-h-[400px]"
+              autoFocus
+            />
+            <div className="flex items-center justify-between px-5 pb-5 pt-3 border-t border-zinc-100">
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-zinc-400">{session.v2Text.length} {t("explain.chars")}</span>
+                <VoiceMicBtn onAppend={(text) => onChange({ v2Text: session.v2Text + (session.v2Text ? " " : "") + text })} />
+              </div>
+              <Btn onClick={onNext} disabled={session.v2Text.trim().length < 20}>
+                {t("revision.compareBtn")} <ArrowRight />
+              </Btn>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <div className="bg-white rounded-2xl border border-stone-200 p-6 mb-8">
-        <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-3">{t("revision.yourRevision")}</p>
-        <textarea value={session.v2Text} onChange={(e) => onChange({ v2Text: e.target.value })}
-          placeholder={t("revision.placeholder")}
-          className="w-full min-h-[220px] text-stone-900 placeholder:text-stone-300 text-base leading-relaxed focus:outline-none"
-          autoFocus />
-        <div className="mt-3 pt-3 border-t border-stone-100">
-          <span className="text-xs text-stone-400">{session.v2Text.length} {t("explain.chars")}</span>
-        </div>
-      </div>
-
-      <div className="flex justify-end">
-        <Btn onClick={onNext} disabled={session.v2Text.trim().length < 20}>
-          {t("revision.compareBtn")} <ArrowRight />
-        </Btn>
       </div>
     </div>
   );
@@ -578,54 +849,64 @@ function CompareStep({ session, onReviseAgain, onNewPractice, onSaveArchive }: {
   const comparison = session.comparison!;
 
   return (
-    <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-stone-900 mb-2">{t("compare.title")}</h1>
-        <p className="text-stone-500">{t("compare.subtitle")}</p>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-1">{t("compare.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("compare.subtitle")}</p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-stone-200 px-6 py-5 mb-4">
-        <p className="text-xs font-medium text-emerald-600 uppercase tracking-wider mb-3">{t("compare.whatImproved")}</p>
-        <ul className="space-y-2">
-          {comparison.whatImproved.map((item, i) => (
-            <li key={i} className="flex items-start gap-3 text-sm text-stone-700">
-              <div className="w-5 h-5 rounded-full bg-emerald-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <svg width="9" height="9" viewBox="0 0 9 9" fill="none"><path d="M1.5 4.5l2 2L7 2" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              </div>
-              {item}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {comparison.stillNeeds.length > 0 && (
-        <div className="bg-white rounded-2xl border border-stone-200 px-6 py-5 mb-6">
-          <p className="text-xs font-medium text-amber-600 uppercase tracking-wider mb-3">{t("compare.stillNeeds")}</p>
+      {/* Analysis */}
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl border border-zinc-200 px-5 py-5">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-1.5 h-4 rounded-full bg-emerald-400" />
+            <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">{t("compare.whatImproved")}</p>
+          </div>
           <ul className="space-y-2">
-            {comparison.stillNeeds.map((item, i) => (
-              <li key={i} className="flex items-start gap-3 text-sm text-stone-700">
-                <div className="w-5 h-5 rounded-full bg-amber-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <svg width="9" height="9" viewBox="0 0 9 9" fill="none"><path d="M4.5 2v3M4.5 7h.01" stroke="#d97706" strokeWidth="1.5" strokeLinecap="round" /></svg>
-                </div>
-                {item}
-              </li>
+            {comparison.whatImproved.map((item, i) => (
+              <li key={i} className="text-sm text-zinc-600 leading-relaxed">{item}</li>
             ))}
           </ul>
         </div>
-      )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-        <div className="bg-stone-50 rounded-2xl border border-stone-200 p-5">
-          <p className="text-xs font-medium text-stone-400 uppercase tracking-wider mb-3">{t("compare.v1")}</p>
-          <p className="text-sm text-stone-600 leading-relaxed whitespace-pre-wrap">{session.v1Text}</p>
+        {comparison.stillNeeds.length > 0 && (
+          <div className="bg-white rounded-2xl border border-zinc-200 px-5 py-5">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-1.5 h-4 rounded-full bg-amber-400" />
+              <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">{t("compare.stillNeeds")}</p>
+            </div>
+            <ul className="space-y-2">
+              {comparison.stillNeeds.map((item, i) => (
+                <li key={i} className="text-sm text-zinc-600 leading-relaxed">{item}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* Side-by-side versions */}
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div className="bg-zinc-50 rounded-2xl border border-zinc-200 p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-5 h-5 rounded-full bg-zinc-200 flex items-center justify-center">
+              <span className="text-[10px] font-bold text-zinc-500">1</span>
+            </div>
+            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">{t("compare.v1")}</p>
+          </div>
+          <p className="text-sm text-zinc-600 leading-relaxed whitespace-pre-wrap">{session.v1Text}</p>
         </div>
-        <div className="bg-white rounded-2xl border border-stone-900 p-5">
-          <p className="text-xs font-medium text-stone-900 uppercase tracking-wider mb-3">{t("compare.v2")}</p>
-          <p className="text-sm text-stone-800 leading-relaxed whitespace-pre-wrap">{session.v2Text}</p>
+        <div className="bg-white rounded-2xl border-2 border-zinc-900 p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-5 h-5 rounded-full bg-zinc-900 flex items-center justify-center">
+              <span className="text-[10px] font-bold text-white">2</span>
+            </div>
+            <p className="text-[11px] font-semibold text-zinc-700 uppercase tracking-widest">{t("compare.v2")}</p>
+          </div>
+          <p className="text-sm text-zinc-800 leading-relaxed whitespace-pre-wrap">{session.v2Text}</p>
         </div>
       </div>
 
-      <div className="flex gap-3 justify-between items-center">
+      <div className="flex gap-3 justify-between items-center pt-2">
         <Btn variant="ghost" onClick={onReviseAgain}>{t("compare.reviseAgain")}</Btn>
         <div className="flex gap-3">
           <Btn variant="secondary" onClick={onNewPractice}>{t("compare.newPractice")}</Btn>
@@ -708,11 +989,21 @@ export default function PracticeFlowInner() {
     router.push("/archive");
   };
 
+  const getBackHandler = (): (() => void) | undefined => {
+    switch (step) {
+      case "explain": return () => setStep("setup");
+      case "feedback": return () => { update({ feedback: undefined }); setStep("explain"); };
+      case "revision": return () => { update({ chosenFrame: undefined }); setStep("feedback"); };
+      case "compare": return () => setStep("revision");
+      default: return undefined;
+    }
+  };
+
   const renderContent = () => {
     if (loading) {
       return (
-        <div className="flex flex-col items-center justify-center py-32 gap-4">
-          <svg className="animate-spin h-7 w-7 text-stone-400" viewBox="0 0 24 24" fill="none">
+        <div className="flex flex-col items-center justify-center py-40 gap-4">
+          <svg className="animate-spin h-6 w-6 text-zinc-300" viewBox="0 0 24 24" fill="none">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
           </svg>
@@ -721,15 +1012,15 @@ export default function PracticeFlowInner() {
     }
     if (error) {
       return (
-        <div className="flex flex-col items-center justify-center py-24 gap-4 text-center">
-          <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <path d="M10 6v5M10 14h.01" stroke="#ef4444" strokeWidth="1.5" strokeLinecap="round" />
-              <circle cx="10" cy="10" r="8.5" stroke="#ef4444" strokeWidth="1.5" />
+        <div className="flex flex-col items-center justify-center py-32 gap-4 text-center">
+          <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+              <path d="M9 5v5M9 13h.01" stroke="#ef4444" strokeWidth="1.5" strokeLinecap="round" />
+              <circle cx="9" cy="9" r="7.5" stroke="#ef4444" strokeWidth="1.5" />
             </svg>
           </div>
-          <p className="text-stone-700 font-medium">{t("errors.generic")}</p>
-          <p className="text-sm text-stone-500">{error}</p>
+          <p className="text-zinc-700 font-medium text-sm">{t("errors.generic")}</p>
+          <p className="text-xs text-zinc-400">{error}</p>
           <Btn variant="secondary" onClick={() => setError(null)}>{t("errors.goBack")}</Btn>
         </div>
       );
@@ -759,5 +1050,9 @@ export default function PracticeFlowInner() {
     }
   };
 
-  return <PageShell step={step}>{renderContent()}</PageShell>;
+  return (
+    <PageShell step={step} onBack={getBackHandler()}>
+      {renderContent()}
+    </PageShell>
+  );
 }
