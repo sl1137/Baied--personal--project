@@ -1,7 +1,16 @@
 export type Mode = 'scenario' | 'random' | 'custom'
 export type TaskType = 'concept' | 'project' | 'question'
 export type Audience = 'interviewer' | 'professor' | 'general' | 'other'
-export type PracticeStep = 'setup' | 'explain' | 'feedback' | 'revision' | 'compare'
+export type PracticeStep = 'setup' | 'explain' | 'feedback' | 'revision' | 'compare' | 'report'
+
+export type DimensionLevel = 'low' | 'medium' | 'high'
+
+export interface DimensionScore {
+  key: 'clarity' | 'structure' | 'specificity' | 'logicalFlow' | 'impact'
+  score: number              // 0-100
+  level: DimensionLevel      // derived bucket
+  comment: string            // 1-2 sentence diagnosis + actionable hint
+}
 export type ScenarioCategory = 'career' | 'academic'
 
 export interface ScenarioPreset {
@@ -26,6 +35,12 @@ export interface Frame {
   visualType?: 'linear' | 'triangle' | 'funnel' | 'layered'
 }
 
+export type FrameStepStatus = 'covered' | 'partial' | 'missing'
+export interface FrameStepDiagnosis {
+  status: FrameStepStatus
+  note: string
+}
+
 export interface FeedbackData {
   overallRead: string
   strengths: string[]
@@ -40,6 +55,7 @@ export interface ComparisonData {
   stillNeeds: string[]
   logicAnalysis?: string             // how the structure changed
   optimizedExample?: string          // AI-generated polished version
+  dimensions?: DimensionScore[]      // per-axis breakdown for Report page
 }
 
 export interface Session {
@@ -58,6 +74,7 @@ export interface Session {
   v1Text: string
   feedback?: FeedbackData
   chosenFrame?: Frame
+  frameDiagnosis?: FrameStepDiagnosis[]
   v2Text: string
   comparison?: ComparisonData
 }

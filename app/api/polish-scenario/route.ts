@@ -17,6 +17,7 @@ Respond with ONLY a valid JSON object:
 {
   "title": "Short scenario title (4-7 words)",
   "description": "One clear sentence describing what this scenario is for",
+  "category": "career" | "academic",
   "preset": {
     "taskType": "concept" | "project" | "question",
     "audience": "interviewer" | "professor" | "general" | "other",
@@ -24,6 +25,8 @@ Respond with ONLY a valid JSON object:
     "suggestedFocusTags": ["tag1", "tag2", "tag3"]
   }
 }
+
+For category, infer "career" if it sounds like a job/interview/work context, otherwise "academic" for school/research/learning contexts.
 
 For suggestedFocusTags, pick exactly 3 from this list:
 main idea, definition, why it matters, example, logical flow, key feature, what makes it different, my role, conclusion

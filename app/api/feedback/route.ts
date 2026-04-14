@@ -57,7 +57,7 @@ Analyze this explanation and respond with ONLY a valid JSON object in this exact
     }
   ],
   "recommendedFrameIndex": 0,
-  "recommendationReason": "One sentence explaining why this specific frame best addresses the gaps in this explanation"
+  "recommendationReason": "A diagnostic 2-sentence explanation. Sentence 1: name what the user's current answer DOES and what it is MISSING (e.g. 'Your current answer focuses on X, but it does not yet explain Y'). Sentence 2: state how this frame helps add those missing layers (e.g. 'This frame helps you add those missing layers'). Do not name the frame — just describe what it does."
 }
 
 Rules:
@@ -66,7 +66,7 @@ Rules:
 - suggestedFrames: exactly 3 frames suited to this task type and explanation
 - visualType must be one of: "linear" (step-by-step flow A→B→C), "triangle" (hierarchy, most important on top), "funnel" (broad to specific), "layered" (context → main point → detail)
 - recommendedFrameIndex: index (0, 1, or 2) of the single best frame for THIS user's specific weaknesses
-- recommendationReason: one sentence that directly references what's missing in the explanation and why this frame fixes it
+- recommendationReason: diagnostic, 2 sentences. First sentence describes what the user's answer currently does AND what it lacks (concrete observation, not generic). Second sentence says how this frame addresses those gaps. Do not mention the frame by name; refer to it as "this frame".
 - If explanation is very short, note it's too brief but still provide useful feedback
 - Tone: thoughtful, calm, practical — not a teacher marking mistakes, not a cheerleader
 - Do NOT rewrite the explanation or give the answer

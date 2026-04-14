@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Mode, PracticeStep, Session, Frame, FeedbackData, ComparisonData,
-  Scenario, ArchivedSession,
+  Scenario, ArchivedSession, FrameStepDiagnosis, FrameStepStatus,
 } from "@/lib/types";
 import { SCENARIOS_BY_CATEGORY, TOPIC_CATEGORIES } from "@/lib/scenarios";
 import { getCustomScenarios, saveCustomScenario, saveArchivedSession, generateId } from "@/lib/storage";
 import { useLanguage, LangToggle } from "@/components/LanguageProvider";
+import { ReportBody } from "@/components/ReportSections";
 
 const emptySession = (mode: Mode): Session => ({
   mode, taskType: "concept", audience: "general",
@@ -451,7 +452,6 @@ function CustomSetup({ session, onChange, onNext }: {
 }) {
   const { t } = useLanguage();
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<"career" | "academic">("career");
   const [polishing, setPolishing] = useState(false);
   const [polished, setPolished] = useState<Partial<Scenario> | null>(null);
   const [saveToLibrary, setSaveToLibrary] = useState(true);
@@ -462,7 +462,7 @@ function CustomSetup({ session, onChange, onNext }: {
     try {
       const res = await fetch("/api/polish-scenario", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description, category }),
+        body: JSON.stringify({ description }),
       });
       if (!res.ok) throw new Error("Failed");
       const data = await res.json();
@@ -479,9 +479,11 @@ function CustomSetup({ session, onChange, onNext }: {
 
   const handleStart = () => {
     if (polished && saveToLibrary) {
+      const inferredCategory: "career" | "academic" =
+        polished.category === "academic" ? "academic" : "career";
       const newScenario: Scenario = {
         id: `custom-${generateId()}`, title: polished.title || "My scenario",
-        category, description: polished.description || description,
+        category: inferredCategory, description: polished.description || description,
         preset: polished.preset as Scenario["preset"],
       };
       saveCustomScenario(newScenario);
@@ -499,27 +501,12 @@ function CustomSetup({ session, onChange, onNext }: {
 
       {!polished ? (
         <>
-          <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-4">
+          <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
             <label className="block text-sm font-medium text-zinc-700 mb-3">{t("setup.custom.whatPractice")}</label>
             <textarea value={description} onChange={(e) => setDescription(e.target.value)}
               placeholder={t("setup.custom.placeholder")}
               className="w-full min-h-[120px] text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none"
               autoFocus />
-          </div>
-          <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
-            <label className="block text-sm font-medium text-zinc-700 mb-3">Context</label>
-            <div className="grid grid-cols-2 gap-2">
-              {(["career", "academic"] as const).map((cat) => (
-                <button key={cat} onClick={() => setCategory(cat)}
-                  className={`px-4 py-3 rounded-xl border text-sm cursor-pointer transition-colors ${
-                    category === cat
-                      ? "border-zinc-900 bg-zinc-50 text-zinc-900 font-medium"
-                      : "border-zinc-200 text-zinc-600 hover:border-zinc-300"
-                  }`}>
-                  {cat === "career" ? t("common.career") : t("common.academic")}
-                </button>
-              ))}
-            </div>
           </div>
           {error && <p className="text-sm text-red-500 mb-4">{error}</p>}
           <div className="flex justify-end">
@@ -629,6 +616,7 @@ function FeedbackStep({ session, onChooseFrame }: { session: Session; onChooseFr
   const feedback = session.feedback!;
   const recIdx = feedback.recommendedFrameIndex ?? 0;
   const [showAlternatives, setShowAlternatives] = useState(false);
+  const [expandedAltIdx, setExpandedAltIdx] = useState<number | null>(null);
 
   const recommendedFrame = feedback.suggestedFrames[recIdx];
   const alternativeFrames = feedback.suggestedFrames.filter((_, i) => i !== recIdx);
@@ -733,19 +721,39 @@ function FeedbackStep({ session, onChooseFrame }: { session: Session; onChooseFr
 
         {showAlternatives && (
           <div className="border-t border-zinc-100 divide-y divide-zinc-100">
-            {alternativeFrames.map((frame, i) => (
-              <button key={i} onClick={() => onChooseFrame(frame)}
-                className="w-full text-left px-5 py-4 bg-white hover:bg-zinc-50 transition-colors flex items-start justify-between gap-4 group">
-                <div className="flex-1">
-                  <p className="font-medium text-zinc-900 text-sm mb-0.5">{frame.title}</p>
-                  <p className="text-xs text-zinc-500">{frame.description}</p>
+            {alternativeFrames.map((frame, i) => {
+              const isExpanded = expandedAltIdx === i;
+              return (
+                <div key={i} className="bg-white">
+                  {/* Header — toggles expansion */}
+                  <button
+                    onClick={() => setExpandedAltIdx(isExpanded ? null : i)}
+                    className="w-full text-left px-5 py-4 hover:bg-zinc-50 transition-colors flex items-center justify-between gap-4 outline-none focus:outline-none"
+                  >
+                    <div className="flex-1">
+                      <p className="font-medium text-zinc-900 text-sm mb-0.5">{frame.title}</p>
+                      <p className="text-xs text-zinc-500">{frame.description}</p>
+                    </div>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                      className={`text-zinc-400 flex-shrink-0 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}>
+                      <path d="M3 5l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+
+                  {/* Expanded panel */}
+                  {isExpanded && (
+                    <div className="px-5 pt-3 pb-5 border-t border-zinc-100 bg-zinc-50/50">
+                      <FrameVisual frame={frame} />
+                      <div className="flex justify-end mt-5">
+                        <Btn onClick={() => onChooseFrame(frame)}>
+                          {t("feedback.useThis")} <ArrowRight />
+                        </Btn>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
-                  className="text-zinc-300 group-hover:text-zinc-600 flex-shrink-0 mt-0.5 transition-colors">
-                  <path d="M3 7h8M7 3l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -755,12 +763,111 @@ function FeedbackStep({ session, onChooseFrame }: { session: Session; onChooseFr
 
 // ─── Revision ─────────────────────────────────────────────────────────────────
 
+function StepStatusBadge({ status }: { status: FrameStepStatus }) {
+  const { t } = useLanguage();
+  const styles = {
+    covered: { wrap: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: "✓", label: t("revision.statusCovered") },
+    partial: { wrap: "bg-amber-50 text-amber-700 border-amber-200",       icon: "!", label: t("revision.statusPartial") },
+    missing: { wrap: "bg-rose-50 text-rose-700 border-rose-200",          icon: "×", label: t("revision.statusMissing") },
+  } as const;
+  const s = styles[status];
+  return (
+    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${s.wrap}`}>
+      <span className="leading-none">{s.icon}</span>
+      {s.label}
+    </span>
+  );
+}
+
+function FrameDiagnosticGrid({ frame, diagnosis }: {
+  frame: Frame; diagnosis: FrameStepDiagnosis[] | null;
+}) {
+  const cols = frame.scaffolds.slice(0, 4);
+  // Single grid laid out row-major so each row (label / question / badge / note)
+  // shares the same auto-sized height across every column. This guarantees
+  // alignment even when scaffold questions or notes wrap to different line counts.
+  const gridStyle = {
+    gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))`,
+  };
+  return (
+    <div className="grid gap-x-5 gap-y-2" style={gridStyle}>
+      {cols.map((_, i) => (
+        <p key={`label-${i}`} className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">
+          Step {i + 1}
+        </p>
+      ))}
+      {cols.map((scaffold, i) => (
+        <p key={`q-${i}`} className="text-[12px] font-medium text-zinc-800 leading-snug self-start">
+          {scaffold}
+        </p>
+      ))}
+      {cols.map((_, i) => {
+        const d = diagnosis?.[i];
+        return (
+          <div key={`badge-${i}`} className="self-start">
+            {d ? (
+              <StepStatusBadge status={d.status} />
+            ) : (
+              <span className="inline-block w-14 h-4 rounded-full bg-zinc-100 animate-pulse" />
+            )}
+          </div>
+        );
+      })}
+      {cols.map((_, i) => {
+        const d = diagnosis?.[i];
+        return d ? (
+          <p key={`note-${i}`} className="text-[11px] text-zinc-500 leading-relaxed self-start">
+            {d.note}
+          </p>
+        ) : (
+          <div key={`note-${i}`} className="space-y-1 self-start">
+            <span className="block w-full h-2 rounded bg-zinc-100 animate-pulse" />
+            <span className="block w-3/4 h-2 rounded bg-zinc-100 animate-pulse" />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function RevisionStep({ session, onChange, onNext }: {
   session: Session; onChange: (u: Partial<Session>) => void; onNext: () => void;
 }) {
   const { t } = useLanguage();
   const frame = session.chosenFrame!;
-  const improvements = session.feedback?.improvements ?? [];
+  const [diagnosis, setDiagnosis] = useState<FrameStepDiagnosis[] | null>(
+    session.frameDiagnosis ?? null
+  );
+  const [showOriginal, setShowOriginal] = useState(false);
+
+  useEffect(() => {
+    if (diagnosis) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/diagnose-frame", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            explanation: session.v1Text,
+            frame,
+            taskType: session.taskType,
+            audience: session.audience,
+          }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        if (cancelled) return;
+        const steps: FrameStepDiagnosis[] = Array.isArray(data.steps) ? data.steps : [];
+        setDiagnosis(steps);
+        onChange({ frameDiagnosis: steps });
+      } catch {
+        if (!cancelled) setDiagnosis([]);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame.title]);
 
   return (
     <div>
@@ -769,71 +876,67 @@ function RevisionStep({ session, onChange, onNext }: {
         <p className="text-zinc-500 text-sm">{t("revision.subtitle")}</p>
       </div>
 
-      {/* Top row: Frame + Points to address — equal height */}
-      <div className="grid lg:grid-cols-2 gap-5 mb-5 items-stretch">
-        {/* Recommended Frame */}
-        <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden flex flex-col">
-          <div className="bg-zinc-900 px-5 py-3.5">
-            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-0.5">{t("revision.recommendedFrame")}</p>
+      {/* Top: Frame + per-step diagnosis */}
+      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden mb-4">
+        <div className="bg-zinc-900 px-5 py-3.5 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-0.5">
+              {t("revision.recommendedFrame")}
+            </p>
             <p className="text-white font-semibold text-sm">{frame.title}</p>
           </div>
-          <div className="px-5 py-4 flex-1 flex items-center">
-            <div className="w-full"><FrameVisual frame={frame} compact /></div>
-          </div>
-        </div>
-
-        {/* Points to address */}
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 flex flex-col">
-          <p className="text-[10px] font-semibold text-amber-600 uppercase tracking-widest mb-3">{t("revision.toImprove")}</p>
-          {improvements.length > 0 ? (
-            <ul className="space-y-2.5">
-              {improvements.map((imp, i) => (
-                <li key={i} className="flex items-start gap-2 text-[11px] text-amber-800 leading-relaxed">
-                  <span className="mt-1 w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
-                  {imp}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-[11px] text-amber-700 italic">No specific points to address.</p>
+          {!diagnosis && (
+            <p className="text-[11px] text-zinc-400 italic">{t("revision.diagnosing")}</p>
           )}
-          <p className="mt-auto pt-3 text-[10px] text-amber-600/80 italic">
-            {t("revision.addressTip")}
-          </p>
+        </div>
+        <div className="px-5 py-5">
+          <FrameDiagnosticGrid frame={frame} diagnosis={diagnosis} />
         </div>
       </div>
 
-      {/* Bottom: Original answer vs Revised — side by side in one card */}
-      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
-        <div className="grid grid-cols-2 divide-x divide-zinc-100 min-h-[520px]">
-          {/* Original answer */}
-          <div className="p-5 flex flex-col">
-            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("revision.yourOriginal")}</p>
-            <p className="text-xs text-zinc-500 leading-relaxed whitespace-pre-wrap flex-1">{session.v1Text}</p>
+      {/* Collapsible: View original answer */}
+      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden mb-5">
+        <button
+          onClick={() => setShowOriginal((v) => !v)}
+          className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors outline-none focus:outline-none cursor-pointer"
+        >
+          <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">
+            {showOriginal ? t("revision.hideOriginal") : t("revision.viewOriginal")}
+          </span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+            className={`text-zinc-400 transition-transform ${showOriginal ? "rotate-180" : ""}`}>
+            <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {showOriginal && (
+          <div className="px-5 pb-5 pt-1 border-t border-zinc-100">
+            <p className="text-xs text-zinc-500 leading-relaxed whitespace-pre-wrap">{session.v1Text}</p>
           </div>
+        )}
+      </div>
 
-          {/* Revised explanation */}
-          <div className="flex flex-col">
-            <div className="px-5 pt-5 pb-3 border-b border-zinc-100">
-              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">{t("revision.yourRevision")}</p>
-            </div>
-            <textarea
-              value={session.v2Text}
-              onChange={(e) => onChange({ v2Text: e.target.value })}
-              placeholder={t("revision.placeholder")}
-              className="flex-1 w-full px-5 py-4 text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none min-h-[400px]"
-              autoFocus
-            />
-            <div className="flex items-center justify-between px-5 pb-5 pt-3 border-t border-zinc-100">
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-zinc-400">{session.v2Text.length} {t("explain.chars")}</span>
-                <VoiceMicBtn onAppend={(text) => onChange({ v2Text: session.v2Text + (session.v2Text ? " " : "") + text })} />
-              </div>
-              <Btn onClick={onNext} disabled={session.v2Text.trim().length < 20}>
-                {t("revision.compareBtn")} <ArrowRight />
-              </Btn>
-            </div>
+      {/* Bottom: full-width revised answer textarea */}
+      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
+        <div className="px-5 pt-5 pb-3 border-b border-zinc-100">
+          <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">
+            {t("revision.yourRevision")}
+          </p>
+        </div>
+        <textarea
+          value={session.v2Text}
+          onChange={(e) => onChange({ v2Text: e.target.value })}
+          placeholder={t("revision.placeholder")}
+          className="w-full px-5 py-4 text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none min-h-[360px]"
+          autoFocus
+        />
+        <div className="flex items-center justify-between px-5 pb-5 pt-3 border-t border-zinc-100">
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-zinc-400">{session.v2Text.length} {t("explain.chars")}</span>
+            <VoiceMicBtn onAppend={(text) => onChange({ v2Text: session.v2Text + (session.v2Text ? " " : "") + text })} />
           </div>
+          <Btn onClick={onNext} disabled={session.v2Text.trim().length < 20}>
+            {t("revision.compareBtn")} <ArrowRight />
+          </Btn>
         </div>
       </div>
     </div>
@@ -842,29 +945,33 @@ function RevisionStep({ session, onChange, onNext }: {
 
 // ─── Compare ──────────────────────────────────────────────────────────────────
 
-function CompareStep({ session, onReviseAgain, onNewPractice, onSaveArchive }: {
-  session: Session; onReviseAgain: () => void; onNewPractice: () => void; onSaveArchive: () => void;
+function CompareStep({ session, onReviseAgain, onViewReport }: {
+  session: Session; onReviseAgain: () => void; onViewReport: () => void;
 }) {
   const { t } = useLanguage();
   const comparison = session.comparison!;
+  const [showVersions, setShowVersions] = useState(false);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-w-3xl mx-auto">
       <div>
         <h1 className="text-2xl font-semibold text-zinc-900 mb-1">{t("compare.title")}</h1>
         <p className="text-zinc-500 text-sm">{t("compare.subtitle")}</p>
       </div>
 
-      {/* Analysis */}
+      {/* Summary blocks — primary focus */}
       <div className="grid sm:grid-cols-2 gap-4">
         <div className="bg-white rounded-2xl border border-zinc-200 px-5 py-5">
           <div className="flex items-center gap-2 mb-4">
             <div className="w-1.5 h-4 rounded-full bg-emerald-400" />
             <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">{t("compare.whatImproved")}</p>
           </div>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {comparison.whatImproved.map((item, i) => (
-              <li key={i} className="text-sm text-zinc-600 leading-relaxed">{item}</li>
+              <li key={i} className="flex items-start gap-2 text-sm text-zinc-700 leading-snug">
+                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0" />
+                <span>{item}</span>
+              </li>
             ))}
           </ul>
         </div>
@@ -875,48 +982,91 @@ function CompareStep({ session, onReviseAgain, onNewPractice, onSaveArchive }: {
               <div className="w-1.5 h-4 rounded-full bg-amber-400" />
               <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">{t("compare.stillNeeds")}</p>
             </div>
-            <ul className="space-y-2">
+            <ul className="space-y-2.5">
               {comparison.stillNeeds.map((item, i) => (
-                <li key={i} className="text-sm text-zinc-600 leading-relaxed">{item}</li>
+                <li key={i} className="flex items-start gap-2 text-sm text-zinc-700 leading-snug">
+                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
+                  <span>{item}</span>
+                </li>
               ))}
             </ul>
           </div>
         )}
       </div>
 
-      {/* Side-by-side versions */}
-      <div className="grid sm:grid-cols-2 gap-4">
-        <div className="bg-zinc-50 rounded-2xl border border-zinc-200 p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-5 h-5 rounded-full bg-zinc-200 flex items-center justify-center">
-              <span className="text-[10px] font-bold text-zinc-500">1</span>
+      {/* Collapsible: View both versions */}
+      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
+        <button
+          onClick={() => setShowVersions((v) => !v)}
+          className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors outline-none focus:outline-none cursor-pointer"
+        >
+          <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">
+            {t("compare.viewVersions")}
+          </span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+            className={`text-zinc-400 transition-transform ${showVersions ? "rotate-180" : ""}`}>
+            <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {showVersions && (
+          <div className="grid sm:grid-cols-2 gap-4 px-5 pb-5 pt-1 border-t border-zinc-100">
+            <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-5 h-5 rounded-full bg-zinc-200 flex items-center justify-center">
+                  <span className="text-[10px] font-bold text-zinc-500">1</span>
+                </div>
+                <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">{t("compare.v1")}</p>
+              </div>
+              <p className="text-xs text-zinc-600 leading-relaxed whitespace-pre-wrap">{session.v1Text}</p>
             </div>
-            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest">{t("compare.v1")}</p>
-          </div>
-          <p className="text-sm text-zinc-600 leading-relaxed whitespace-pre-wrap">{session.v1Text}</p>
-        </div>
-        <div className="bg-white rounded-2xl border-2 border-zinc-900 p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-5 h-5 rounded-full bg-zinc-900 flex items-center justify-center">
-              <span className="text-[10px] font-bold text-white">2</span>
+            <div className="bg-white rounded-xl border-2 border-zinc-900 p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-5 h-5 rounded-full bg-zinc-900 flex items-center justify-center">
+                  <span className="text-[10px] font-bold text-white">2</span>
+                </div>
+                <p className="text-[11px] font-semibold text-zinc-700 uppercase tracking-widest">{t("compare.v2")}</p>
+              </div>
+              <p className="text-xs text-zinc-800 leading-relaxed whitespace-pre-wrap">{session.v2Text}</p>
             </div>
-            <p className="text-[11px] font-semibold text-zinc-700 uppercase tracking-widest">{t("compare.v2")}</p>
           </div>
-          <p className="text-sm text-zinc-800 leading-relaxed whitespace-pre-wrap">{session.v2Text}</p>
-        </div>
+        )}
       </div>
 
       <div className="flex gap-3 justify-between items-center pt-2">
         <Btn variant="ghost" onClick={onReviseAgain}>{t("compare.reviseAgain")}</Btn>
-        <div className="flex gap-3">
-          <Btn variant="secondary" onClick={onNewPractice}>{t("compare.newPractice")}</Btn>
-          <Btn onClick={onSaveArchive}>
-            {t("compare.saveArchive")}
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M2 9v2.5a.5.5 0 00.5.5h9a.5.5 0 00.5-.5V9M7 2v7M4.5 6.5L7 9l2.5-2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </Btn>
-        </div>
+        <Btn onClick={onViewReport}>
+          {t("compare.viewReport")} <ArrowRight />
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
+// ─── Report ───────────────────────────────────────────────────────────────────
+
+function ReportStep({ session, onNewPractice, onSaveArchive }: {
+  session: Session; onNewPractice: () => void; onSaveArchive: () => void;
+}) {
+  const { t } = useLanguage();
+  const comparison = session.comparison!;
+
+  return (
+    <div className="space-y-6 max-w-3xl mx-auto">
+      <div>
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-1">{t("report.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("report.subtitle")}</p>
+      </div>
+
+      <ReportBody comparison={comparison} />
+
+      <div className="flex gap-3 justify-end items-center pt-2">
+        <Btn variant="secondary" onClick={onNewPractice}>{t("compare.newPractice")}</Btn>
+        <Btn onClick={onSaveArchive}>
+          {t("compare.saveArchive")}
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 9v2.5a.5.5 0 00.5.5h9a.5.5 0 00.5-.5V9M7 2v7M4.5 6.5L7 9l2.5-2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Btn>
       </div>
     </div>
   );
@@ -995,6 +1145,7 @@ export default function PracticeFlowInner() {
       case "feedback": return () => { update({ feedback: undefined }); setStep("explain"); };
       case "revision": return () => { update({ chosenFrame: undefined }); setStep("feedback"); };
       case "compare": return () => setStep("revision");
+      case "report": return () => setStep("compare");
       default: return undefined;
     }
   };
@@ -1043,6 +1194,12 @@ export default function PracticeFlowInner() {
         return session.comparison ? (
           <CompareStep session={session}
             onReviseAgain={() => { update({ v2Text: "" }); setStep("revision"); }}
+            onViewReport={() => setStep("report")}
+          />
+        ) : null;
+      case "report":
+        return session.comparison ? (
+          <ReportStep session={session}
             onNewPractice={() => { setSession(emptySession(initialMode)); setStep("setup"); setError(null); }}
             onSaveArchive={handleSaveArchive}
           />
