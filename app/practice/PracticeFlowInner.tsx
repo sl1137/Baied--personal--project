@@ -7,7 +7,7 @@ import {
   Mode, PracticeStep, Session, Frame, FeedbackData, ComparisonData,
   Scenario, ArchivedSession, FrameStepDiagnosis, FrameStepStatus,
 } from "@/lib/types";
-import { SCENARIOS_BY_CATEGORY, TOPIC_CATEGORIES } from "@/lib/scenarios";
+import { SCENARIOS_BY_CATEGORY, TOPIC_CATEGORIES, TOPIC_CATEGORIES_ZH } from "@/lib/scenarios";
 import { getCustomScenarios, saveCustomScenario, saveArchivedSession, generateId } from "@/lib/storage";
 import { useLanguage, LangToggle } from "@/components/LanguageProvider";
 import { ReportBody } from "@/components/ReportSections";
@@ -56,7 +56,7 @@ function PageShell({
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                   <path d="M9 2L5 7l4 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                Back
+                {t("common.back")}
               </button>
             ) : (
               <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-700 transition-colors">
@@ -108,6 +108,7 @@ function ArrowRight() {
 // ─── Voice Input ──────────────────────────────────────────────────────────────
 
 function VoiceMicBtn({ onAppend }: { onAppend: (text: string) => void }) {
+  const { t } = useLanguage();
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const recRef = useRef<any>(null);
@@ -161,7 +162,7 @@ function VoiceMicBtn({ onAppend }: { onAppend: (text: string) => void }) {
         {listening ? (
           <>
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-            Stop recording
+            {t("common.stopRecording")}
           </>
         ) : (
           <>
@@ -170,7 +171,7 @@ function VoiceMicBtn({ onAppend }: { onAppend: (text: string) => void }) {
               <path d="M1 6.5a4.5 4.5 0 009 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
               <path d="M5.5 11v1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
             </svg>
-            Speak
+            {t("common.speak")}
           </>
         )}
       </button>
@@ -333,7 +334,7 @@ function ScenarioSetup({ session, onChange, onNext }: {
             </div>
 
             <label className="block text-base font-semibold text-zinc-900 mb-3">
-              What specifically will you explain?
+              {t("setup.scenario.whatExplain")}
             </label>
             <textarea
               value={topicDraft}
@@ -344,7 +345,7 @@ function ScenarioSetup({ session, onChange, onNext }: {
             />
 
             <div className="flex gap-3 justify-end">
-              <Btn variant="ghost" onClick={handleDismiss}>Cancel</Btn>
+              <Btn variant="ghost" onClick={handleDismiss}>{t("common.cancel")}</Btn>
               <Btn onClick={handleConfirm} disabled={!topicDraft.trim()}>
                 {t("setup.scenario.startBtn")} <ArrowRight />
               </Btn>
@@ -361,14 +362,18 @@ function ScenarioSetup({ session, onChange, onNext }: {
 function RandomSetup({ session, onChange, onNext }: {
   session: Session; onChange: (u: Partial<Session>) => void; onNext: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState("");
   const [keyword, setKeyword] = useState("");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [generatedQuestion, setGeneratedQuestion] = useState(session.randomQuestion || "");
+  const [generated, setGenerated] = useState<{ scenario?: string; question?: string } | null>(
+    session.randomQuestion ? { question: session.randomQuestion } : null
+  );
 
   const selectedCat = TOPIC_CATEGORIES.find((c) => c.id === selectedCategory);
+  const catLabel = (cat: typeof TOPIC_CATEGORIES[number]) =>
+    lang === "zh" ? (TOPIC_CATEGORIES_ZH[cat.id] || cat.label) : cat.label;
 
   const handleGenerate = async () => {
     setGenerating(true); setError(null);
@@ -379,7 +384,7 @@ function RandomSetup({ session, onChange, onNext }: {
       });
       if (!res.ok) throw new Error("Failed");
       const data = await res.json();
-      setGeneratedQuestion(data.question);
+      setGenerated({ scenario: data.scenario, question: data.question });
       onChange({
         randomTopic: keyword || selectedCat?.label || "",
         randomQuestion: data.question,
@@ -399,48 +404,65 @@ function RandomSetup({ session, onChange, onNext }: {
         <p className="text-zinc-500 text-sm">{t("setup.random.subtitle")}</p>
       </div>
 
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-4">
-        <p className="text-sm font-medium text-zinc-700 mb-3">{t("setup.random.topicArea")}</p>
-        <div className="flex flex-wrap gap-2">
-          {TOPIC_CATEGORIES.map((cat) => (
-            <button key={cat.id} onClick={() => setSelectedCategory(cat.id)}
-              className={`px-4 py-2 rounded-full text-sm border cursor-pointer transition-colors ${
-                selectedCategory === cat.id
-                  ? "border-zinc-900 bg-zinc-900 text-white"
-                  : "border-zinc-200 text-zinc-600 hover:border-zinc-400"
-              }`}>
-              {cat.emoji} {cat.label}
-            </button>
-          ))}
+      <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
+        <div className="grid sm:grid-cols-2 gap-4 mb-4">
+          <div>
+            <p className="text-sm font-medium text-zinc-700 mb-2">{t("setup.random.topicArea")}</p>
+            <div className="relative">
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                className="w-full appearance-none px-4 py-3 rounded-xl border border-zinc-200 text-sm text-zinc-900 bg-white focus:outline-none focus:border-zinc-400 cursor-pointer pr-10"
+              >
+                <option value="" disabled>{t("setup.random.selectTopic")}</option>
+                {TOPIC_CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>{catLabel(cat)}</option>
+                ))}
+              </select>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none">
+                <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+          </div>
+          <div>
+            <p className="text-sm font-medium text-zinc-700 mb-2">
+              {t("setup.random.keyword")} <span className="text-zinc-400 font-normal">{t("setup.random.optional")}</span>
+            </p>
+            <input type="text" value={keyword} onChange={(e) => setKeyword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && selectedCategory && handleGenerate()}
+              placeholder={selectedCat?.examples.slice(0, 2).join(", ") || "e.g. machine learning..."}
+              className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-zinc-900 placeholder:text-zinc-300 text-sm focus:outline-none focus:border-zinc-400"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <Btn variant="secondary" onClick={handleGenerate} disabled={!selectedCategory} loading={generating}>
+            {generated ? t("setup.random.regenerateBtn") : t("setup.random.generateBtn")}
+          </Btn>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
-        <p className="text-sm font-medium text-zinc-700 mb-3">
-          {t("setup.random.keyword")} <span className="text-zinc-400 font-normal">{t("setup.random.optional")}</span>
-        </p>
-        <input type="text" value={keyword} onChange={(e) => setKeyword(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && selectedCategory && handleGenerate()}
-          placeholder={selectedCat?.examples.slice(0, 2).join(", ") || "e.g. machine learning, behavioral economics..."}
-          className="w-full px-4 py-3 rounded-xl border border-zinc-200 text-zinc-900 placeholder:text-zinc-300 text-sm focus:outline-none focus:border-zinc-400"
-        />
-      </div>
-
-      {generatedQuestion && (
+      {generated?.question && (
         <div className="bg-zinc-900 rounded-2xl p-6 mb-6">
-          <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("setup.random.yourQuestion")}</p>
-          <p className="text-white text-base leading-relaxed">{generatedQuestion}</p>
+          {generated.scenario && (
+            <>
+              <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest mb-2">{t("setup.random.yourScenario")}</p>
+              <p className="text-sm text-zinc-300 leading-relaxed mb-4">{generated.scenario}</p>
+            </>
+          )}
+          <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-2">{t("setup.random.yourQuestion")}</p>
+          <p className="text-white text-base leading-relaxed">{generated.question}</p>
         </div>
       )}
 
       {error && <p className="text-sm text-red-500 mb-4">{error}</p>}
 
-      <div className="flex justify-between items-center">
-        <Btn variant="secondary" onClick={handleGenerate} disabled={!selectedCategory} loading={generating}>
-          {generatedQuestion ? t("setup.random.regenerateBtn") : t("setup.random.generateBtn")}
-        </Btn>
-        {generatedQuestion && <Btn onClick={onNext}>{t("setup.random.startBtn")} <ArrowRight /></Btn>}
-      </div>
+      {generated?.question && (
+        <div className="flex justify-end">
+          <Btn onClick={onNext}>{t("setup.random.startBtn")} <ArrowRight /></Btn>
+        </div>
+      )}
     </div>
   );
 }
@@ -511,14 +533,14 @@ function CustomSetup({ session, onChange, onNext }: {
           {error && <p className="text-sm text-red-500 mb-4">{error}</p>}
           <div className="flex justify-end">
             <Btn onClick={handlePolish} disabled={description.trim().length <= 10} loading={polishing}>
-              Refine this scenario <ArrowRight />
+              {t("setup.custom.refineBtn")} <ArrowRight />
             </Btn>
           </div>
         </>
       ) : (
         <>
           <div className="bg-white rounded-2xl border-2 border-zinc-900 p-6 mb-4">
-            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-4">Your scenario</p>
+            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-4">{t("setup.custom.yourScenario")}</p>
             <p className="font-semibold text-zinc-900 text-base mb-1">{polished.title}</p>
             <p className="text-sm text-zinc-500 mb-4">{polished.description}</p>
             <div className="flex flex-wrap gap-2">
@@ -538,10 +560,10 @@ function CustomSetup({ session, onChange, onNext }: {
                 </svg>
               )}
             </button>
-            <span className="text-sm text-zinc-600">Save to my scenarios</span>
+            <span className="text-sm text-zinc-600">{t("setup.custom.saveToLibrary")}</span>
           </div>
           <div className="flex justify-between">
-            <Btn variant="ghost" onClick={() => setPolished(null)}>Edit</Btn>
+            <Btn variant="ghost" onClick={() => setPolished(null)}>{t("common.edit")}</Btn>
             <Btn onClick={handleStart}>{t("setup.custom.startBtn")} <ArrowRight /></Btn>
           </div>
         </>
@@ -1044,8 +1066,8 @@ function CompareStep({ session, onReviseAgain, onViewReport }: {
 
 // ─── Report ───────────────────────────────────────────────────────────────────
 
-function ReportStep({ session, onNewPractice, onSaveArchive }: {
-  session: Session; onNewPractice: () => void; onSaveArchive: () => void;
+function ReportStep({ session, onNewPractice, onSaveArchive, saved }: {
+  session: Session; onNewPractice: () => void; onSaveArchive: () => void; saved?: boolean;
 }) {
   const { t } = useLanguage();
   const comparison = session.comparison!;
@@ -1061,12 +1083,21 @@ function ReportStep({ session, onNewPractice, onSaveArchive }: {
 
       <div className="flex gap-3 justify-end items-center pt-2">
         <Btn variant="secondary" onClick={onNewPractice}>{t("compare.newPractice")}</Btn>
-        <Btn onClick={onSaveArchive}>
-          {t("compare.saveArchive")}
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M2 9v2.5a.5.5 0 00.5.5h9a.5.5 0 00.5-.5V9M7 2v7M4.5 6.5L7 9l2.5-2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Btn>
+        {saved ? (
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-600 px-5 py-2.5">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M3 7.5l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {t("report.saved")}
+          </span>
+        ) : (
+          <Btn onClick={onSaveArchive}>
+            {t("compare.saveArchive")}
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M2 9v2.5a.5.5 0 00.5.5h9a.5.5 0 00.5-.5V9M7 2v7M4.5 6.5L7 9l2.5-2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </Btn>
+        )}
       </div>
     </div>
   );
@@ -1126,6 +1157,8 @@ export default function PracticeFlowInner() {
     finally { setLoading(false); }
   };
 
+  const [saved, setSaved] = useState(false);
+
   const handleSaveArchive = () => {
     const archived: ArchivedSession = {
       id: generateId(), archivedAt: new Date().toISOString(),
@@ -1136,7 +1169,7 @@ export default function PracticeFlowInner() {
       focusTags: session.focusTags, randomQuestion: session.randomQuestion,
     };
     saveArchivedSession(archived);
-    router.push("/archive");
+    setSaved(true);
   };
 
   const getBackHandler = (): (() => void) | undefined => {
@@ -1200,8 +1233,9 @@ export default function PracticeFlowInner() {
       case "report":
         return session.comparison ? (
           <ReportStep session={session}
-            onNewPractice={() => { setSession(emptySession(initialMode)); setStep("setup"); setError(null); }}
+            onNewPractice={() => { setSession(emptySession(initialMode)); setStep("setup"); setError(null); setSaved(false); }}
             onSaveArchive={handleSaveArchive}
+            saved={saved}
           />
         ) : null;
     }

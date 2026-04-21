@@ -11,21 +11,16 @@ export async function POST(req: NextRequest) {
     ? `The user is interested in: "${keyword}" (category: ${category})`
     : `Category: ${category}`;
 
-  const prompt = `You are Structure Coach, a learning practice tool. Generate a single clear practice question for a user to explain.
+  const prompt = `You are Structure Coach, a learning practice tool. Generate a concrete practice scenario for a user to explain something.
 
 ${topicHint}
 
-The question should:
-- Be specific enough to be answerable, not too broad
-- Ask the user to explain, articulate, or describe something — not just give a yes/no answer
-- Feel like something a smart interviewer or professor would ask
-- Be genuinely interesting and worth practicing
-
-Also determine the best taskType and audience for this question.
+Create a scenario that sets a realistic context (who you're talking to, why, what they care about) AND a specific question to answer within that context. The user needs enough situational detail to produce a real answer — a naked question like "Explain X" is not enough.
 
 Respond with ONLY a valid JSON object:
 {
-  "question": "The practice question (1-2 sentences)",
+  "scenario": "1-2 sentences setting the scene — who is asking, why, what context (e.g. 'You are in a final-round interview at a fintech startup. The hiring manager asks you to…')",
+  "question": "The specific question to answer within that scenario (1 sentence)",
   "taskType": "concept" | "project" | "question",
   "suggestedAudience": "interviewer" | "professor" | "general"
 }
@@ -33,6 +28,8 @@ Respond with ONLY a valid JSON object:
 - Use "concept" if explaining an idea or theory
 - Use "project" if describing a system, tool, or project
 - Use "question" if it is an open-ended opinion or analysis question
+- scenario: make it feel real and specific, not generic
+- question: concrete enough to answer in 3-5 sentences
 
 Do NOT output anything outside the JSON.`;
 

@@ -118,33 +118,48 @@ export interface TopicCategory {
 
 export const TOPIC_CATEGORIES: TopicCategory[] = [
   {
-    id: 'tech',
-    label: 'Technology',
-    emoji: '💻',
-    examples: ['machine learning', 'system design', 'React hooks', 'databases'],
+    id: 'interview',
+    label: 'Job Interview',
+    emoji: '',
+    examples: ['self-introduction', 'behavioral question', 'project walkthrough', 'why this role'],
   },
   {
-    id: 'business',
-    label: 'Business & Product',
-    emoji: '📊',
-    examples: ['product-market fit', 'OKRs', 'user research', 'go-to-market'],
-  },
-  {
-    id: 'science',
-    label: 'Science',
-    emoji: '🔬',
-    examples: ['CRISPR', 'quantum computing', 'climate models', 'neural plasticity'],
+    id: 'work-report',
+    label: 'Work Report',
+    emoji: '',
+    examples: ['weekly update', 'project status', 'quarterly review', 'proposal pitch'],
   },
   {
     id: 'social',
-    label: 'Social Science',
-    emoji: '🧠',
-    examples: ['cognitive bias', 'behavioral economics', 'game theory', 'social capital'],
+    label: 'Everyday Social',
+    emoji: '',
+    examples: ['explain your job', 'recommend something', 'share an opinion', 'small talk'],
   },
   {
-    id: 'other',
-    label: 'Other',
-    emoji: '✨',
-    examples: ['anything you are learning', 'a concept from a book', 'something you find hard to explain'],
+    id: 'public-speaking',
+    label: 'Public Speaking',
+    emoji: '',
+    examples: ['product demo', 'team presentation', 'conference talk', 'elevator pitch'],
+  },
+  {
+    id: 'writing',
+    label: 'Writing',
+    emoji: '',
+    examples: ['email draft', 'blog post outline', 'cover letter', 'essay argument'],
+  },
+  {
+    id: 'any',
+    label: 'Any topic',
+    emoji: '',
+    examples: ['surprise me', 'anything interesting', 'random topic'],
   },
 ]
+
+export const TOPIC_CATEGORIES_ZH: Record<string, string> = {
+  interview: '求职面试',
+  'work-report': '工作汇报',
+  social: '日常社交',
+  'public-speaking': '公开演讲',
+  writing: '写作提升',
+  any: '不限',
+}

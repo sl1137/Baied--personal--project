@@ -42,6 +42,7 @@ function ScorePill({ avg }: { avg: number }) {
 function SessionCard({ session, onDelete }: { session: ArchivedSession; onDelete: () => void }) {
   const { t } = useLanguage();
   const [expanded, setExpanded] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
   const avg = averageScore(session.comparison?.dimensions);
 
   return (
@@ -75,21 +76,37 @@ function SessionCard({ session, onDelete }: { session: ArchivedSession; onDelete
       </button>
 
       {expanded && (
-        <div className="border-t border-zinc-100 px-6 py-6 space-y-6 bg-zinc-50/40">
-          {/* V1 / V2 side-by-side */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white rounded-2xl border border-zinc-200 p-5">
-              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("archive.v1")}</p>
-              <p className="text-sm text-zinc-600 leading-relaxed whitespace-pre-wrap">{session.v1Text}</p>
-            </div>
-            <div className="bg-white rounded-2xl border-2 border-zinc-900 p-5">
-              <p className="text-[11px] font-semibold text-zinc-700 uppercase tracking-widest mb-3">{t("archive.v2")}</p>
-              <p className="text-sm text-zinc-800 leading-relaxed whitespace-pre-wrap">{session.v2Text}</p>
-            </div>
-          </div>
+        <div className="border-t border-zinc-100 px-6 py-6 space-y-5 bg-zinc-50/40">
+          {/* Report sections */}
+          {session.comparison && <ReportBody comparison={session.comparison} showSuggestions />}
 
-          {/* Full Report sections */}
-          {session.comparison && <ReportBody comparison={session.comparison} />}
+          {/* Collapsible V1 / V2 */}
+          <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
+            <button
+              onClick={() => setShowVersions((v) => !v)}
+              className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors outline-none focus:outline-none cursor-pointer"
+            >
+              <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">
+                {t("archive.viewVersions")}
+              </span>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+                className={`text-zinc-400 transition-transform ${showVersions ? "rotate-180" : ""}`}>
+                <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            {showVersions && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 px-5 pb-5 pt-1 border-t border-zinc-100">
+                <div className="bg-zinc-50 rounded-xl border border-zinc-200 p-4">
+                  <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("archive.v1")}</p>
+                  <p className="text-xs text-zinc-600 leading-relaxed whitespace-pre-wrap">{session.v1Text}</p>
+                </div>
+                <div className="bg-white rounded-xl border-2 border-zinc-900 p-4">
+                  <p className="text-[11px] font-semibold text-zinc-700 uppercase tracking-widest mb-3">{t("archive.v2")}</p>
+                  <p className="text-xs text-zinc-800 leading-relaxed whitespace-pre-wrap">{session.v2Text}</p>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="flex justify-end pt-2">
             <button onClick={onDelete} className="text-xs text-zinc-400 hover:text-red-500 cursor-pointer">

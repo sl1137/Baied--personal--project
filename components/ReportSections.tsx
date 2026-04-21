@@ -72,15 +72,6 @@ export function DimensionBreakdown({ dimensions }: { dimensions: DimensionScore[
   );
 }
 
-export function StructureAnalysisCard({ logicAnalysis }: { logicAnalysis: string }) {
-  const { t } = useLanguage();
-  return (
-    <div className="bg-white rounded-2xl border border-zinc-200 px-6 py-5">
-      <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">{t("report.structureAnalysisTitle")}</p>
-      <p className="text-sm text-zinc-700 leading-relaxed">{logicAnalysis}</p>
-    </div>
-  );
-}
 
 export function SuggestionsCard({ items }: { items: string[] }) {
   const { t } = useLanguage();
@@ -163,14 +154,14 @@ export function DimensionDots({ dimensions }: { dimensions: DimensionScore[] | u
 /**
  * Convenience: render every Report section in order, given a comparison object.
  */
-export function ReportBody({ comparison }: { comparison: ComparisonData }) {
+export function ReportBody({ comparison, showSuggestions = false }: { comparison: ComparisonData; showSuggestions?: boolean }) {
   return (
     <div className="space-y-6">
       {comparison.dimensions && comparison.dimensions.length > 0 && (
         <DimensionBreakdown dimensions={comparison.dimensions} />
       )}
       {comparison.optimizedExample && <OptimizedExampleCard text={comparison.optimizedExample} />}
-      {comparison.stillNeeds.length > 0 && <SuggestionsCard items={comparison.stillNeeds} />}
+      {showSuggestions && comparison.stillNeeds.length > 0 && <SuggestionsCard items={comparison.stillNeeds} />}
     </div>
   );
 }
