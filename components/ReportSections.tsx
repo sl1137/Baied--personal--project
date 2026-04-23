@@ -1,6 +1,6 @@
 "use client";
 
-import { ComparisonData, DimensionScore } from "@/lib/types";
+import { ComparisonData, DimensionScore, ArchivedSession } from "@/lib/types";
 import { useLanguage } from "@/components/LanguageProvider";
 
 const DIMENSION_KEYS: DimensionScore["key"][] = ["clarity", "structure", "specificity", "logicalFlow", "impact"];
@@ -22,6 +22,18 @@ export function averageScore(dimensions: DimensionScore[] | undefined): number |
   const ordered = orderDimensions(dimensions);
   if (ordered.length === 0) return null;
   return Math.round(ordered.reduce((sum, d) => sum + d.score, 0) / ordered.length);
+}
+
+export function dimensionAverages(sessions: ArchivedSession[]): Record<string, number> {
+  const buckets: Record<string, number[]> = {};
+  for (const s of sessions) {
+    for (const d of orderDimensions(s.comparison?.dimensions)) {
+      (buckets[d.key] ??= []).push(d.score);
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(buckets).map(([k, v]) => [k, Math.round(v.reduce((a, b) => a + b, 0) / v.length)])
+  );
 }
 
 export function DimensionBreakdown({ dimensions }: { dimensions: DimensionScore[] }) {

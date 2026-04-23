@@ -1,7 +1,14 @@
 export type Mode = 'scenario' | 'random' | 'custom'
 export type TaskType = 'concept' | 'project' | 'question'
 export type Audience = 'interviewer' | 'professor' | 'general' | 'other'
-export type PracticeStep = 'setup' | 'explain' | 'feedback' | 'revision' | 'compare' | 'report'
+export type PracticeStep = 'setup' | 'guide' | 'explain' | 'feedback' | 'revision' | 'compare' | 'report'
+
+export interface GuideRound {
+  question: string
+  hint: string
+  answer: string
+  feedback?: string
+}
 
 export type DimensionLevel = 'low' | 'medium' | 'high'
 
@@ -70,6 +77,8 @@ export interface Session {
   // Random mode
   randomTopic?: string       // user's selected category or keyword
   randomQuestion?: string    // AI-generated question shown to user
+  // Guide
+  guideRounds?: GuideRound[]
   // All modes
   v1Text: string
   feedback?: FeedbackData

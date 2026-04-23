@@ -53,6 +53,31 @@ export function deleteArchivedSession(id: string): void {
   localStorage.setItem(ARCHIVE_KEY, JSON.stringify(updated))
 }
 
+// ─── Coaching Suggestions Cache ───────────────────────────────────────────────
+
+const COACHING_KEY = 'sc_coaching'
+
+export interface CoachingCache {
+  generatedAt: string
+  sessionCount: number
+  suggestions: string[]
+}
+
+export function getCoachingSuggestions(): CoachingCache | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(COACHING_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+export function saveCoachingSuggestions(cache: CoachingCache): void {
+  if (typeof window === 'undefined') return
+  localStorage.setItem(COACHING_KEY, JSON.stringify(cache))
+}
+
 // ─── Utils ─────────────────────────────────────────────────────────────────────
 
 export function generateId(): string {

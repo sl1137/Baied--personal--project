@@ -5,10 +5,10 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Mode, PracticeStep, Session, Frame, FeedbackData, ComparisonData,
-  Scenario, ArchivedSession, FrameStepDiagnosis, FrameStepStatus,
+  Scenario, ArchivedSession, FrameStepDiagnosis, FrameStepStatus, GuideRound,
 } from "@/lib/types";
 import { SCENARIOS_BY_CATEGORY, TOPIC_CATEGORIES, TOPIC_CATEGORIES_ZH } from "@/lib/scenarios";
-import { getCustomScenarios, saveCustomScenario, saveArchivedSession, generateId } from "@/lib/storage";
+import { getCustomScenarios, saveCustomScenario, saveArchivedSession, getArchivedSessions, saveCoachingSuggestions, generateId } from "@/lib/storage";
 import { useLanguage, LangToggle } from "@/components/LanguageProvider";
 import { ReportBody } from "@/components/ReportSections";
 
@@ -29,7 +29,7 @@ function PageShell({
   children: React.ReactNode;
 }) {
   const { t, arr } = useLanguage();
-  const steps: PracticeStep[] = ["setup", "explain", "feedback", "revision", "compare"];
+  const steps: PracticeStep[] = ["setup", "guide", "explain", "feedback", "revision", "compare"];
   const stepLabels = arr("steps");
   const currentIndex = steps.indexOf(step);
 
@@ -105,77 +105,122 @@ function ArrowRight() {
   );
 }
 
-// ─── Voice Input ──────────────────────────────────────────────────────────────
+// ─── Voice Input (Whisper) ────────────────────────────────────────────────────
 
 function VoiceMicBtn({ onAppend }: { onAppend: (text: string) => void }) {
   const { t } = useLanguage();
-  const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState("");
-  const recRef = useRef<any>(null);
+  const [state, setState] = useState<"idle" | "recording" | "transcribing">("idle");
+  const [seconds, setSeconds] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [supported, setSupported] = useState(true);
 
-  const supported = typeof window !== "undefined" &&
-    ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setSupported(false);
+    }
+  }, []);
 
-  const start = () => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    const rec = new SR();
-    rec.continuous = true;
-    rec.interimResults = true;
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
+      const recorder = new MediaRecorder(stream, { mimeType });
+      chunksRef.current = [];
 
-    rec.onstart = () => setListening(true);
-    rec.onend = () => { setListening(false); setInterim(""); };
-    rec.onerror = () => { setListening(false); setInterim(""); };
-    rec.onresult = (e: any) => {
-      let interimBuf = "";
-      let finalBuf = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript;
-        if (e.results[i].isFinal) finalBuf += t;
-        else interimBuf += t;
-      }
-      if (finalBuf) onAppend(finalBuf);
-      setInterim(interimBuf);
-    };
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
 
-    recRef.current = rec;
-    rec.start();
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (timerRef.current) clearInterval(timerRef.current);
+
+        const blob = new Blob(chunksRef.current, { type: mimeType });
+        if (blob.size < 1000) { setState("idle"); return; } // too short
+
+        setState("transcribing");
+        try {
+          const ext = mimeType === "audio/webm" ? "webm" : "m4a";
+          const file = new File([blob], `recording.${ext}`, { type: mimeType });
+          const formData = new FormData();
+          formData.append("audio", file);
+
+          const res = await fetch("/api/transcribe", { method: "POST", body: formData });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.text?.trim()) onAppend(data.text.trim());
+          }
+        } catch { /* transcription failed silently */ }
+        setState("idle");
+        setSeconds(0);
+      };
+
+      recorderRef.current = recorder;
+      recorder.start(250);
+      setState("recording");
+      setSeconds(0);
+      timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+    } catch {
+      setSupported(false);
+    }
   };
 
-  const stop = () => recRef.current?.stop();
+  const stop = () => {
+    recorderRef.current?.stop();
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      recorderRef.current?.stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
 
   if (!supported) return null;
 
+  const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+  if (state === "transcribing") {
+    return (
+      <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-50 text-zinc-400 border border-zinc-200">
+        <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24" fill="none">
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+        </svg>
+        {t("common.transcribing")}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col items-start gap-1">
-      {interim && (
-        <p className="text-xs text-zinc-400 italic px-1">{interim}…</p>
+    <button
+      type="button"
+      onClick={state === "recording" ? stop : start}
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border cursor-pointer ${
+        state === "recording"
+          ? "bg-red-50 text-red-500 border-red-200 hover:bg-red-100"
+          : "bg-white text-zinc-500 border-zinc-200 hover:border-zinc-400 hover:text-zinc-700"
+      }`}
+    >
+      {state === "recording" ? (
+        <>
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+          <span className="tabular-nums">{formatTime(seconds)}</span>
+          {t("common.stopRecording")}
+        </>
+      ) : (
+        <>
+          <svg width="11" height="13" viewBox="0 0 11 13" fill="none">
+            <rect x="3" y="0.5" width="5" height="7" rx="2.5" fill="currentColor"/>
+            <path d="M1 6.5a4.5 4.5 0 009 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+            <path d="M5.5 11v1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
+          </svg>
+          {t("common.speak")}
+        </>
       )}
-      <button
-        type="button"
-        onClick={listening ? stop : start}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all border ${
-          listening
-            ? "bg-red-50 text-red-500 border-red-200 hover:bg-red-100"
-            : "bg-white text-zinc-500 border-zinc-200 hover:border-zinc-400 hover:text-zinc-700"
-        }`}
-      >
-        {listening ? (
-          <>
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-            {t("common.stopRecording")}
-          </>
-        ) : (
-          <>
-            <svg width="11" height="13" viewBox="0 0 11 13" fill="none">
-              <rect x="3" y="0.5" width="5" height="7" rx="2.5" fill="currentColor"/>
-              <path d="M1 6.5a4.5 4.5 0 009 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
-              <path d="M5.5 11v1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
-            </svg>
-            {t("common.speak")}
-          </>
-        )}
-      </button>
-    </div>
+    </button>
   );
 }
 
@@ -572,6 +617,328 @@ function CustomSetup({ session, onChange, onNext }: {
   );
 }
 
+// ─── Guide (Socratic) ────────────────────────────────────────────────────────
+
+function GuideStep({ session, onChange, onNext }: {
+  session: Session; onChange: (u: Partial<Session>) => void; onNext: () => void;
+}) {
+  const { t, lang } = useLanguage();
+  const [rounds, setRounds] = useState<GuideRound[]>(session.guideRounds || []);
+  const [currentIdx, setCurrentIdx] = useState(() => {
+    // Resume from first unanswered round
+    const existing = session.guideRounds || [];
+    const firstUnanswered = existing.findIndex((r) => !r.answer);
+    return firstUnanswered >= 0 ? firstUnanswered : existing.length > 0 ? existing.length - 1 : 0;
+  });
+  const [draft, setDraft] = useState("");
+  const [loadingQuestions, setLoadingQuestions] = useState(!session.guideRounds?.length);
+  const [loadingFeedback, setLoadingFeedback] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const [expandedPast, setExpandedPast] = useState<number | null>(null);
+
+  // Generate guide questions on mount
+  useEffect(() => {
+    if (session.guideRounds?.length) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/guide-questions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: session.mode,
+            taskType: session.taskType,
+            audience: session.audience,
+            scenarioTitle: session.scenarioTitle,
+            oneLineGoal: session.oneLineGoal,
+            randomQuestion: session.randomQuestion,
+            lang,
+          }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = await res.json();
+        if (cancelled) return;
+        const newRounds: GuideRound[] = (data.rounds || []).map((r: { question: string; hint: string }) => ({
+          question: r.question,
+          hint: r.hint,
+          answer: "",
+        }));
+        setRounds(newRounds);
+        onChange({ guideRounds: newRounds });
+      } catch {
+        if (!cancelled) setRounds([]);
+      } finally {
+        if (!cancelled) setLoadingQuestions(false);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleSubmitAnswer = async () => {
+    if (!draft.trim()) return;
+    setLoadingFeedback(true);
+
+    const current = rounds[currentIdx];
+    const previousRounds = rounds.slice(0, currentIdx).filter((r) => r.answer);
+
+    const updated = [...rounds];
+    updated[currentIdx] = { ...current, answer: draft.trim() };
+
+    // Fire feedback request
+    try {
+      const res = await fetch("/api/guide-feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: current.question,
+          hint: current.hint,
+          answer: draft.trim(),
+          previousRounds: previousRounds.map((r) => ({ question: r.question, answer: r.answer })),
+          scenarioContext: session.randomQuestion || session.oneLineGoal || session.scenarioTitle,
+          lang,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        updated[currentIdx] = { ...updated[currentIdx], feedback: data.feedback };
+      }
+    } catch { /* feedback is non-critical */ }
+
+    setRounds(updated);
+    onChange({ guideRounds: updated });
+    setDraft("");
+    setShowHint(false);
+    setLoadingFeedback(false);
+  };
+
+  const handleNext = () => {
+    if (currentIdx < rounds.length - 1) {
+      setCurrentIdx(currentIdx + 1);
+      setDraft("");
+      setShowHint(false);
+    }
+  };
+
+  const current = rounds[currentIdx];
+  const isAnswered = current?.answer?.length > 0;
+  const allDone = rounds.length > 0 && rounds.every((r) => r.answer);
+
+  if (loadingQuestions) {
+    return (
+      <div className="flex flex-col items-center justify-center py-40 gap-4">
+        <svg className="animate-spin h-6 w-6 text-zinc-300" viewBox="0 0 24 24" fill="none">
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+        </svg>
+        <p className="text-sm text-zinc-400">{t("guide.generating")}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto">
+      {/* Scenario context */}
+      {(session.randomQuestion || session.oneLineGoal) && (
+        <div className="bg-zinc-900 rounded-2xl px-6 py-5 mb-8">
+          {session.scenarioTitle && (
+            <p className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest mb-2">{session.scenarioTitle}</p>
+          )}
+          <p className="text-white text-base leading-relaxed">{session.randomQuestion || session.oneLineGoal}</p>
+        </div>
+      )}
+
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-zinc-900 mb-1">{t("guide.title")}</h1>
+        <p className="text-zinc-500 text-sm">{t("guide.subtitle")}</p>
+      </div>
+
+      {/* Progress dots */}
+      <div className="flex items-center gap-2 mb-6">
+        {rounds.map((r, i) => (
+          <div
+            key={i}
+            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${
+              i === currentIdx
+                ? "bg-zinc-900 text-white"
+                : r.answer
+                ? "bg-emerald-100 text-emerald-700"
+                : "bg-zinc-100 text-zinc-400"
+            }`}
+          >
+            {r.answer ? (
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M2.5 6l2.5 2.5L9.5 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              i + 1
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Completed rounds — expand in place */}
+      {rounds.slice(0, currentIdx).filter((r) => r.answer).map((r, i) => {
+        const isOpen = expandedPast === i;
+        return (
+          <div key={i} className="mb-3">
+            <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
+              <button
+                onClick={() => setExpandedPast(isOpen ? null : i)}
+                className="w-full text-left px-5 py-4 hover:bg-zinc-50 transition-colors cursor-pointer outline-none focus:outline-none"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-1">
+                      {t("guide.roundLabel")} {i + 1}
+                    </p>
+                    <p className="text-sm font-medium text-zinc-800 mb-1">{r.question}</p>
+                    {!isOpen && <p className="text-xs text-zinc-500 truncate">{r.answer}</p>}
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0 mt-1">
+                    <span className="w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center">
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                        <path d="M2 5l2 2L8 3" stroke="#059669" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+                      className={`text-zinc-400 transition-transform ${isOpen ? "rotate-180" : ""}`}>
+                      <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                </div>
+              </button>
+              {isOpen && (
+                <div className="border-t border-zinc-100 px-5 pb-5 pt-3">
+                  <p className="text-sm text-zinc-700 leading-relaxed whitespace-pre-wrap">{r.answer}</p>
+                  {r.feedback && (
+                    <div className="mt-3 px-4 py-3 bg-emerald-50 rounded-xl border border-emerald-100">
+                      <p className="text-[10px] font-semibold text-emerald-600 uppercase tracking-widest mb-1">{t("guide.aiComment")}</p>
+                      <p className="text-xs text-emerald-800 leading-relaxed">{r.feedback}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Current round */}
+      {current && (
+        <div className="bg-white rounded-2xl border-2 border-zinc-900 overflow-hidden mb-5">
+          <div className="px-6 py-5">
+            <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-widest mb-2">
+              {t("guide.roundLabel")} {currentIdx + 1}/{rounds.length}
+            </p>
+            <p className="text-base font-semibold text-zinc-900 leading-relaxed">{current.question}</p>
+
+            {/* Hint toggle */}
+            {current.hint && (
+              <div className="mt-4">
+                <button
+                  onClick={() => setShowHint(!showHint)}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                    <path d="M7 1a4.5 4.5 0 00-1.5 8.75V11a1 1 0 001 1h1a1 1 0 001-1V9.75A4.5 4.5 0 007 1z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M5.5 13h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                  </svg>
+                  {t("guide.hint")}
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none"
+                    className={`transition-transform ${showHint ? "rotate-180" : ""}`}>
+                    <path d="M2.5 3.5l2.5 3 2.5-3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+                {showHint && (
+                  <p className="text-sm text-amber-800 mt-3 px-3 py-2.5 bg-amber-50 rounded-xl leading-relaxed border border-amber-100">{current.hint}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Already answered — show answer + feedback */}
+          {isAnswered ? (
+            <div className="border-t border-zinc-100 px-6 py-5 bg-zinc-50/40">
+              <p className="text-sm text-zinc-700 leading-relaxed whitespace-pre-wrap">{current.answer}</p>
+              {current.feedback && (
+                <div className="mt-4 px-4 py-3 bg-emerald-50 rounded-xl border border-emerald-100">
+                  <p className="text-[10px] font-semibold text-emerald-600 uppercase tracking-widest mb-1">{t("guide.aiComment")}</p>
+                  <p className="text-xs text-emerald-800 leading-relaxed">{current.feedback}</p>
+                </div>
+              )}
+              {currentIdx < rounds.length - 1 && (
+                <div className="flex justify-end mt-4">
+                  <Btn onClick={handleNext}>{t("guide.next")} <ArrowRight /></Btn>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Input area */
+            <div className="border-t border-zinc-100 px-6 py-5">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                className="w-full min-h-[120px] text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none"
+                autoFocus
+              />
+              <div className="flex items-center justify-between mt-3 pt-3 border-t border-zinc-100">
+                <VoiceMicBtn onAppend={(text) => setDraft((d) => d + (d ? " " : "") + text)} />
+                <Btn onClick={handleSubmitAnswer} disabled={draft.trim().length < 5} loading={loadingFeedback}>
+                  {t("guide.submitAnswer")} <ArrowRight />
+                </Btn>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* All done — proceed to full answer */}
+      {allDone && (
+        <div className="flex justify-end pt-2">
+          <Btn onClick={onNext}>
+            {t("guide.writeFullAnswer")} <ArrowRight />
+          </Btn>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GuideThinkingRef({ rounds }: { rounds: GuideRound[] }) {
+  const { t } = useLanguage();
+  const [expanded, setExpanded] = useState(true);
+  const answered = rounds.filter((r) => r.answer);
+  if (answered.length === 0) return null;
+
+  return (
+    <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden mb-5">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full px-5 py-3 flex items-center justify-between text-left hover:bg-zinc-50 transition-colors outline-none focus:outline-none cursor-pointer"
+      >
+        <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-widest">
+          {t("guide.yourThinking")}
+        </span>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+          className={`text-zinc-400 transition-transform ${expanded ? "rotate-180" : ""}`}>
+          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {expanded && (
+        <div className="px-5 pb-5 pt-1 border-t border-zinc-100 space-y-3">
+          {answered.map((r, i) => (
+            <div key={i}>
+              <p className="text-[11px] font-semibold text-zinc-400 mb-1">{t("guide.roundLabel")} {i + 1}: {r.question}</p>
+              <p className="text-xs text-zinc-600 leading-relaxed">{r.answer}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Explain ──────────────────────────────────────────────────────────────────
 
 function ExplainStep({ session, onChange, onNext }: {
@@ -607,6 +974,11 @@ function ExplainStep({ session, onChange, onNext }: {
         <h1 className="text-2xl font-semibold text-zinc-900 mb-2">{t("explain.title")}</h1>
         <p className="text-zinc-500 text-sm">{t("explain.subtitle")}</p>
       </div>
+
+      {/* Guided thinking reference */}
+      {session.guideRounds && session.guideRounds.some((r) => r.answer) && (
+        <GuideThinkingRef rounds={session.guideRounds} />
+      )}
 
       <div className="bg-white rounded-2xl border border-zinc-200 p-6 mb-6">
         <textarea value={session.v1Text} onChange={(e) => onChange({ v1Text: e.target.value })}
@@ -1130,6 +1502,7 @@ export default function PracticeFlowInner() {
           scenarioTitle: session.scenarioTitle, oneLineGoal: session.oneLineGoal,
           focusTags: session.focusTags, randomQuestion: session.randomQuestion,
           explanation: session.v1Text,
+          guideRounds: session.guideRounds?.filter((r) => r.answer).map((r) => ({ question: r.question, answer: r.answer })),
         }),
       });
       if (!res.ok) throw new Error("Feedback failed");
@@ -1170,11 +1543,39 @@ export default function PracticeFlowInner() {
     };
     saveArchivedSession(archived);
     setSaved(true);
+
+    const allSessions = getArchivedSessions();
+    const withDimensions = allSessions.filter((s) => s.comparison?.dimensions?.length);
+    if (withDimensions.length >= 3) {
+      const recent = withDimensions.slice(0, 5).map((s) => ({
+        scenarioTitle: s.scenarioTitle,
+        mode: s.mode,
+        dimensions: s.comparison!.dimensions!.map((d) => ({ key: d.key, score: d.score })),
+        stillNeeds: s.comparison!.stillNeeds || [],
+      }));
+      fetch("/api/coaching-suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessions: recent }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.suggestions?.length) {
+            saveCoachingSuggestions({
+              generatedAt: new Date().toISOString(),
+              sessionCount: withDimensions.length,
+              suggestions: data.suggestions,
+            });
+          }
+        })
+        .catch(() => {});
+    }
   };
 
   const getBackHandler = (): (() => void) | undefined => {
     switch (step) {
-      case "explain": return () => setStep("setup");
+      case "guide": return () => setStep("setup");
+      case "explain": return () => setStep("guide");
       case "feedback": return () => { update({ feedback: undefined }); setStep("explain"); };
       case "revision": return () => { update({ chosenFrame: undefined }); setStep("feedback"); };
       case "compare": return () => setStep("revision");
@@ -1212,9 +1613,11 @@ export default function PracticeFlowInner() {
 
     switch (step) {
       case "setup":
-        if (session.mode === "random") return <RandomSetup session={session} onChange={update} onNext={() => setStep("explain")} />;
-        if (session.mode === "custom") return <CustomSetup session={session} onChange={update} onNext={() => setStep("explain")} />;
-        return <ScenarioSetup session={session} onChange={update} onNext={() => setStep("explain")} />;
+        if (session.mode === "random") return <RandomSetup session={session} onChange={update} onNext={() => setStep("guide")} />;
+        if (session.mode === "custom") return <CustomSetup session={session} onChange={update} onNext={() => setStep("guide")} />;
+        return <ScenarioSetup session={session} onChange={update} onNext={() => setStep("guide")} />;
+      case "guide":
+        return <GuideStep session={session} onChange={update} onNext={() => setStep("explain")} />;
       case "explain":
         return <ExplainStep session={session} onChange={update} onNext={handleFeedbackNext} />;
       case "feedback":

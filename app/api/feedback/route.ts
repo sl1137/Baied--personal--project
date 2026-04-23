@@ -5,7 +5,7 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { mode, taskType, audience, scenarioTitle, oneLineGoal, focusTags, randomQuestion, explanation } = body;
+  const { mode, taskType, audience, scenarioTitle, oneLineGoal, focusTags, randomQuestion, explanation, guideRounds } = body;
 
   let contextBlock: string;
   if (mode === "random") {
@@ -23,11 +23,15 @@ export async function POST(req: NextRequest) {
       : "No specific context provided.";
   }
 
+  const guideContext = guideRounds?.length
+    ? `\nThe user went through guided thinking before writing. Their thought process:\n${guideRounds.map((r: { question: string; answer: string }, i: number) => `Q${i + 1}: ${r.question}\nA${i + 1}: ${r.answer}`).join("\n")}\n`
+    : "";
+
   const prompt = `You are Structure Coach, an AI learning tool that helps users improve their explanations through structured feedback.
 
 Context:
 ${contextBlock}
-
+${guideContext}
 User's explanation:
 "${explanation}"
 

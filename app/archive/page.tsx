@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArchivedSession } from "@/lib/types";
-import { getArchivedSessions, deleteArchivedSession } from "@/lib/storage";
+import { getArchivedSessions, deleteArchivedSession, getCoachingSuggestions } from "@/lib/storage";
 import { useLanguage, LangToggle } from "@/components/LanguageProvider";
 import { ReportBody, DimensionDots, averageScore } from "@/components/ReportSections";
 
@@ -119,6 +119,132 @@ function SessionCard({ session, onDelete }: { session: ArchivedSession; onDelete
   );
 }
 
+function TrendChart({ points }: { points: number[] }) {
+  if (points.length < 2) return null;
+
+  const W = 400;
+  const H = 120;
+  const padX = 32;
+  const padTop = 16;
+  const padBot = 24;
+  const chartW = W - padX * 2;
+  const chartH = H - padTop - padBot;
+
+  const min = Math.min(...points, 0);
+  const max = Math.max(...points, 100);
+  const range = max - min || 1;
+
+  const coords = points.map((v, i) => ({
+    x: padX + (i / (points.length - 1)) * chartW,
+    y: padTop + chartH - ((v - min) / range) * chartH,
+  }));
+
+  // Smooth cubic bezier path
+  const linePath = coords
+    .map((p, i) => {
+      if (i === 0) return `M${p.x},${p.y}`;
+      const prev = coords[i - 1];
+      const cpx = (prev.x + p.x) / 2;
+      return `C${cpx},${prev.y} ${cpx},${p.y} ${p.x},${p.y}`;
+    })
+    .join(" ");
+
+  const areaPath = `${linePath} L${coords[coords.length - 1].x},${H - padBot} L${coords[0].x},${H - padBot} Z`;
+
+  // Y-axis ticks
+  const ticks = [0, 25, 50, 75, 100].filter((v) => v >= min && v <= max);
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" preserveAspectRatio="xMidYMid meet">
+      {/* Grid lines */}
+      {ticks.map((v) => {
+        const y = padTop + chartH - ((v - min) / range) * chartH;
+        return (
+          <g key={v}>
+            <line x1={padX} x2={W - padX} y1={y} y2={y} stroke="#f4f4f5" strokeWidth="1" strokeDasharray="4 3" />
+            <text x={padX - 8} y={y + 3} textAnchor="end" className="fill-zinc-300" style={{ fontSize: 9 }}>
+              {v}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Area fill */}
+      <path d={areaPath} fill="url(#trendGrad)" />
+
+      {/* Line */}
+      <path d={linePath} fill="none" stroke="#71717a" strokeWidth="2" strokeLinecap="round" />
+
+      {/* Dots */}
+      {coords.map((p, i) => (
+        <circle key={i} cx={p.x} cy={p.y} r="3.5" fill="white" stroke="#71717a" strokeWidth="2" />
+      ))}
+
+      {/* Score labels under dots */}
+      {coords.map((p, i) => (
+        <text key={`l-${i}`} x={p.x} y={H - padBot + 14} textAnchor="middle" className="fill-zinc-400" style={{ fontSize: 9, fontWeight: 600 }}>
+          {points[i]}
+        </text>
+      ))}
+
+      {/* Gradient definition */}
+      <defs>
+        <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#71717a" stopOpacity="0.10" />
+          <stop offset="100%" stopColor="#71717a" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+function ProgressSummary({ sessions }: { sessions: ArchivedSession[] }) {
+  const { t } = useLanguage();
+  const withScores = sessions.filter((s) => s.comparison?.dimensions?.length);
+  if (withScores.length < 2) return null;
+
+  const allAvgs = withScores
+    .map((s) => averageScore(s.comparison!.dimensions!))
+    .filter((v): v is number => v !== null)
+    .reverse(); // oldest first for chart
+
+  return (
+    <div className="bg-white rounded-2xl border border-zinc-200 px-6 py-5 mb-6">
+      <div className="flex items-center gap-2 mb-3">
+        <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest">
+          {t("archive.recentTrend")}
+        </p>
+        <p className="text-[10px] text-zinc-300 tabular-nums">
+          {withScores.length} {t("archive.totalSessions").toLowerCase()}
+        </p>
+      </div>
+      <TrendChart points={allAvgs.length > 10 ? allAvgs.slice(-10) : allAvgs} />
+    </div>
+  );
+}
+
+function CoachingInsights() {
+  const { t } = useLanguage();
+  const cache = getCoachingSuggestions();
+  if (!cache || cache.suggestions.length === 0) return null;
+
+  return (
+    <div className="bg-white rounded-2xl border border-zinc-200 px-6 py-5 mb-6">
+      <p className="text-[10px] font-semibold text-zinc-400 uppercase tracking-widest mb-3">
+        {t("archive.coachingTitle")}
+      </p>
+      <ul className="space-y-2.5">
+        {cache.suggestions.map((s, i) => (
+          <li key={i} className="flex items-start gap-2 text-sm text-zinc-700 leading-relaxed">
+            <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-zinc-400 flex-shrink-0" />
+            {s}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function ArchivePage() {
   const { t } = useLanguage();
   const [sessions, setSessions] = useState<ArchivedSession[]>([]);
@@ -162,7 +288,10 @@ export default function ArchivePage() {
               </Link>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div>
+              <ProgressSummary sessions={sessions} />
+              <CoachingInsights />
+              <div className="space-y-3">
               {sessions.map((session) => (
                 <SessionCard key={session.id} session={session}
                   onDelete={() => {
@@ -171,6 +300,7 @@ export default function ArchivePage() {
                   }}
                 />
               ))}
+              </div>
             </div>
           )}
         </div>
