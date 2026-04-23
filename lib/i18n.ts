@@ -58,6 +58,7 @@ const translations = {
       aiComment: "Coach",
       yourThinking: "Your guided thinking",
       generating: "Generating questions…",
+      retry: "Try again",
     },
     explain: {
       title: "Explain it in your own words",
@@ -216,6 +217,7 @@ const translations = {
       aiComment: "教练点评",
       yourThinking: "你的引导思考",
       generating: "正在生成引导问题……",
+      retry: "重试",
     },
     explain: {
       title: "用你自己的话解释",

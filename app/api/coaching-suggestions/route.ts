@@ -1,7 +1,5 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { chat } from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -30,13 +28,9 @@ Rules:
 - 2-3 bullets max`;
 
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-    const result = await model.generateContent(prompt);
-    const raw = result.response.text();
-
+    const raw = await chat(prompt);
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error("No JSON found");
-
     const parsed = JSON.parse(jsonMatch[0]);
     return NextResponse.json({ suggestions: parsed.suggestions || [] });
   } catch (err) {

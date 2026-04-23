@@ -39,8 +39,15 @@ function PageShell({
         <Link href="/" className="text-zinc-900 font-semibold tracking-tight text-base hover:opacity-60 transition-opacity">
           Structure Coach
         </Link>
-        <div className="flex items-center gap-6">
-          {/* Progress */}
+        <div className="flex items-center gap-4">
+          <Link href="/archive" className="flex items-center gap-1.5 text-zinc-400 hover:text-zinc-700 text-sm transition-colors">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+              <path d="M2 5h12v8.5a.5.5 0 01-.5.5h-11a.5.5 0 01-.5-.5V5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+              <path d="M1 2.5A.5.5 0 011.5 2h13a.5.5 0 01.5.5V5H1V2.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+              <path d="M6 8.5h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
+            </svg>
+            {t("nav.archive")}
+          </Link>
           <LangToggle />
         </div>
       </header>
@@ -635,11 +642,13 @@ function GuideStep({ session, onChange, onNext }: {
   const [loadingFeedback, setLoadingFeedback] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [expandedPast, setExpandedPast] = useState<number | null>(null);
+  const [fetchAttempt, setFetchAttempt] = useState(0);
 
-  // Generate guide questions on mount
+  // Generate guide questions on mount or retry
   useEffect(() => {
     if (session.guideRounds?.length) return;
     let cancelled = false;
+    setLoadingQuestions(true);
     (async () => {
       try {
         const res = await fetch("/api/guide-questions", {
@@ -673,7 +682,7 @@ function GuideStep({ session, onChange, onNext }: {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fetchAttempt]);
 
   const handleSubmitAnswer = async () => {
     if (!draft.trim()) return;
@@ -732,6 +741,17 @@ function GuideStep({ session, onChange, onNext }: {
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
         </svg>
         <p className="text-sm text-zinc-400">{t("guide.generating")}</p>
+      </div>
+    );
+  }
+
+  if (rounds.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-40 gap-4">
+        <p className="text-sm text-zinc-500">{t("errors.generic")}</p>
+        <Btn variant="secondary" onClick={() => setFetchAttempt((n) => n + 1)}>
+          {t("guide.retry")}
+        </Btn>
       </div>
     );
   }
@@ -883,7 +903,10 @@ function GuideStep({ session, onChange, onNext }: {
                 autoFocus
               />
               <div className="flex items-center justify-between mt-3 pt-3 border-t border-zinc-100">
-                <VoiceMicBtn onAppend={(text) => setDraft((d) => d + (d ? " " : "") + text)} />
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-zinc-400">{draft.length} {t("explain.chars")}</span>
+                  <VoiceMicBtn onAppend={(text) => setDraft((d) => d + (d ? " " : "") + text)} />
+                </div>
                 <Btn onClick={handleSubmitAnswer} disabled={draft.trim().length < 5} loading={loadingFeedback}>
                   {t("guide.submitAnswer")} <ArrowRight />
                 </Btn>
@@ -985,19 +1008,16 @@ function ExplainStep({ session, onChange, onNext }: {
           placeholder={t("explain.placeholder")}
           className="w-full min-h-[240px] text-zinc-900 placeholder:text-zinc-300 text-sm leading-relaxed focus:outline-none resize-none"
           autoFocus />
-        <div className="flex justify-between items-center mt-4 pt-4 border-t border-zinc-100">
+        <div className="flex items-center justify-between mt-4 pt-4 border-t border-zinc-100">
           <div className="flex items-center gap-3">
             <span className="text-xs text-zinc-400">{session.v1Text.length} {t("explain.chars")}</span>
             {session.v1Text.length > 0 && session.v1Text.length < 20 && (
               <span className="text-xs text-amber-500">{t("explain.tooShort")}</span>
             )}
+            <VoiceMicBtn onAppend={(text) => onChange({ v1Text: session.v1Text + (session.v1Text ? " " : "") + text })} />
           </div>
-          <VoiceMicBtn onAppend={(text) => onChange({ v1Text: session.v1Text + (session.v1Text ? " " : "") + text })} />
+          <Btn onClick={onNext} disabled={!canSubmit}>{t("explain.getBtn")} <ArrowRight /></Btn>
         </div>
-      </div>
-
-      <div className="flex justify-end">
-        <Btn onClick={onNext} disabled={!canSubmit}>{t("explain.getBtn")} <ArrowRight /></Btn>
       </div>
     </div>
   );
