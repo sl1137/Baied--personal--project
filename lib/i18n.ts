@@ -11,6 +11,17 @@ const translations = {
       custom: { title: "Custom", desc: "Describe your own scenario — I'll shape it and save it for you." },
       howItWorks: "How it works",
       steps: ["Set up", "Guided thinking", "Write & get feedback", "Revise & compare"],
+      recommendation: {
+        prefix: "Your recent pattern:",
+        cta: "Practice this now",
+        weakLabels: {
+          clarity: "explanations tend to be unclear or hard to follow",
+          structure: "answers lack a clear organizational framework",
+          specificity: "responses stay too abstract — missing concrete details",
+          logicalFlow: "ideas jump around without smooth transitions",
+          impact: "conclusions don't land — missing the 'so what'",
+        },
+      },
     },
     common: { career: "career", academic: "academic", optional: "(optional)", cancel: "Cancel", edit: "Edit", back: "Back", speak: "Speak", stopRecording: "Stop", transcribing: "Transcribing…" },
     setup: {
@@ -171,6 +182,17 @@ const translations = {
       custom: { title: "自定义", desc: "描述你想练习的场景，我来整理并保存。" },
       howItWorks: "使用方式",
       steps: ["设置", "引导思考", "作答与反馈", "修改与对比"],
+      recommendation: {
+        prefix: "你最近的模式：",
+        cta: "现在就练",
+        weakLabels: {
+          clarity: "表达不够清晰，不容易跟上",
+          structure: "回答缺少清晰的组织框架",
+          specificity: "内容偏抽象，缺少具体细节",
+          logicalFlow: "想法跳跃，缺少连贯过渡",
+          impact: "结论没有落点——缺少'所以呢'",
+        },
+      },
     },
     setup: {
       scenario: {

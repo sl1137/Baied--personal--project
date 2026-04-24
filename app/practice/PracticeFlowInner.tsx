@@ -690,11 +690,18 @@ function GuideStep({ session, onChange, onNext }: {
 
     const current = rounds[currentIdx];
     const previousRounds = rounds.slice(0, currentIdx).filter((r) => r.answer);
+    const answerText = draft.trim();
+    const idx = currentIdx;
 
-    const updated = [...rounds];
-    updated[currentIdx] = { ...current, answer: draft.trim() };
+    // Immediately show the answer
+    const withAnswer = [...rounds];
+    withAnswer[idx] = { ...current, answer: answerText };
+    setRounds(withAnswer);
+    onChange({ guideRounds: withAnswer });
+    setDraft("");
+    setShowHint(false);
 
-    // Fire feedback request
+    // Fetch feedback in background
     try {
       const res = await fetch("/api/guide-feedback", {
         method: "POST",
@@ -702,7 +709,7 @@ function GuideStep({ session, onChange, onNext }: {
         body: JSON.stringify({
           question: current.question,
           hint: current.hint,
-          answer: draft.trim(),
+          answer: answerText,
           previousRounds: previousRounds.map((r) => ({ question: r.question, answer: r.answer })),
           scenarioContext: session.randomQuestion || session.oneLineGoal || session.scenarioTitle,
           lang,
@@ -710,14 +717,17 @@ function GuideStep({ session, onChange, onNext }: {
       });
       if (res.ok) {
         const data = await res.json();
-        updated[currentIdx] = { ...updated[currentIdx], feedback: data.feedback };
+        if (data.feedback) {
+          setRounds((prev) => {
+            const updated = [...prev];
+            updated[idx] = { ...updated[idx], feedback: data.feedback };
+            onChange({ guideRounds: updated });
+            return updated;
+          });
+        }
       }
     } catch { /* feedback is non-critical */ }
 
-    setRounds(updated);
-    onChange({ guideRounds: updated });
-    setDraft("");
-    setShowHint(false);
     setLoadingFeedback(false);
   };
 
@@ -881,12 +891,20 @@ function GuideStep({ session, onChange, onNext }: {
           {isAnswered ? (
             <div className="border-t border-zinc-100 px-6 py-5 bg-zinc-50/40">
               <p className="text-sm text-zinc-700 leading-relaxed whitespace-pre-wrap">{current.answer}</p>
-              {current.feedback && (
+              {loadingFeedback ? (
+                <div className="mt-4 px-4 py-3 bg-zinc-50 rounded-xl border border-zinc-100 flex items-center gap-2">
+                  <svg className="animate-spin h-3.5 w-3.5 text-zinc-300" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                  </svg>
+                  <p className="text-xs text-zinc-400">{t("guide.aiComment")}...</p>
+                </div>
+              ) : current.feedback ? (
                 <div className="mt-4 px-4 py-3 bg-emerald-50 rounded-xl border border-emerald-100">
                   <p className="text-[10px] font-semibold text-emerald-600 uppercase tracking-widest mb-1">{t("guide.aiComment")}</p>
                   <p className="text-xs text-emerald-800 leading-relaxed">{current.feedback}</p>
                 </div>
-              )}
+              ) : null}
               {currentIdx < rounds.length - 1 && (
                 <div className="flex justify-end mt-4">
                   <Btn onClick={handleNext}>{t("guide.next")} <ArrowRight /></Btn>
