@@ -1,4 +1,4 @@
-import { chat } from "@/lib/ai";
+import { chatJSON } from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -41,10 +41,8 @@ Rules:
 - Do NOT output anything outside the JSON object`;
 
   try {
-    const raw = await chat(prompt);
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in response");
-    const parsed = JSON.parse(jsonMatch[0]);
+    const raw = await chatJSON(prompt);
+    const parsed = JSON.parse(raw);
     return NextResponse.json(parsed);
   } catch (err) {
     console.error("Diagnose-frame API error:", err);

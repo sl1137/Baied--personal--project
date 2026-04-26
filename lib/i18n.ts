@@ -4,8 +4,8 @@ const translations = {
   en: {
     nav: { archive: "Archive", home: "← Home", backToHome: "Back to home" },
     home: {
-      title: "Practice explaining\nwhat you know",
-      subtitle: "More clearly. More structurally. In your own words.",
+      title: "Turn what you know into\na clearer explanation",
+      subtitle: "Practice organizing your ideas in your own words.",
       scenario: { title: "Scenario", desc: "Pick a real-world scenario and practice in that context." },
       random: { title: "Random challenge", desc: "Pick a topic — I'll generate a question for you to answer." },
       custom: { title: "Custom", desc: "Describe your own scenario — I'll shape it and save it for you." },
@@ -164,8 +164,8 @@ const translations = {
   zh: {
     nav: { archive: "历史记录", home: "← 首页", backToHome: "返回首页" },
     home: {
-      title: "练习用自己的话\n表达你所知道的",
-      subtitle: "更清晰。更有结构。用你自己的语言。",
+      title: "把你知道的\n变成更清晰的表达",
+      subtitle: "练习用自己的话组织和表达想法。",
       scenario: { title: "场景练习", desc: "选择一个真实场景，在具体情境下练习。" },
       random: { title: "随机挑战", desc: "选择主题，我来出题，你来作答。" },
       custom: { title: "自定义", desc: "描述你想练习的场景，我来整理并保存。" },

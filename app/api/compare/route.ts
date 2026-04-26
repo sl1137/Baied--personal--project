@@ -1,4 +1,4 @@
-import { chat } from "@/lib/ai";
+import { chatJSON } from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -42,10 +42,8 @@ Rules:
 - Do NOT output anything outside the JSON object`;
 
   try {
-    const raw = await chat(prompt);
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in response");
-    const comparison = JSON.parse(jsonMatch[0]);
+    const raw = await chatJSON(prompt);
+    const comparison = JSON.parse(raw);
     if (Array.isArray(comparison.dimensions)) {
       comparison.dimensions = comparison.dimensions.map((d: { key: string; score: number; comment: string }) => ({
         ...d,

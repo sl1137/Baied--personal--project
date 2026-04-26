@@ -1,4 +1,4 @@
-import { chat } from "@/lib/ai";
+import { chatJSON } from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -28,10 +28,8 @@ Rules:
 - 2-3 bullets max`;
 
   try {
-    const raw = await chat(prompt);
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found");
-    const parsed = JSON.parse(jsonMatch[0]);
+    const raw = await chatJSON(prompt);
+    const parsed = JSON.parse(raw);
     return NextResponse.json({ suggestions: parsed.suggestions || [] });
   } catch (err) {
     console.error("Coaching suggestions API error:", err);

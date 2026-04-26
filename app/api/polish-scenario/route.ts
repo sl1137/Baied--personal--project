@@ -1,4 +1,4 @@
-import { chat } from "@/lib/ai";
+import { chatJSON } from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -32,10 +32,8 @@ main idea, definition, why it matters, example, logical flow, key feature, what 
 Do NOT output anything outside the JSON.`;
 
   try {
-    const raw = await chat(prompt);
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found");
-    const data = JSON.parse(jsonMatch[0]);
+    const raw = await chatJSON(prompt);
+    const data = JSON.parse(raw);
     return NextResponse.json(data);
   } catch (err) {
     console.error("Polish scenario error:", err);

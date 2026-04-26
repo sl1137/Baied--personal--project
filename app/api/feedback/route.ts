@@ -1,4 +1,4 @@
-import { chat } from "@/lib/ai";
+import { chatJSON } from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -75,10 +75,8 @@ Rules:
 - Do NOT output anything outside the JSON object`;
 
   try {
-    const raw = await chat(prompt);
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error("No JSON found in response");
-    const feedback = JSON.parse(jsonMatch[0]);
+    const raw = await chatJSON(prompt);
+    const feedback = JSON.parse(raw);
     return NextResponse.json(feedback);
   } catch (err) {
     console.error("Feedback API error:", err);
