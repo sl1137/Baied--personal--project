@@ -1,18 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useLanguage, LangToggle } from "@/components/LanguageProvider";
-import { getWeakestDimension, type DimensionKey } from "@/lib/storage";
 
 export default function Home() {
   const { t, arr } = useLanguage();
   const steps = arr("home.steps");
-  const [weakDim, setWeakDim] = useState<DimensionKey | null>(null);
-
-  useEffect(() => {
-    setWeakDim(getWeakestDimension());
-  }, []);
 
   return (
     <main className="flex flex-col min-h-screen bg-gray-50">
@@ -86,26 +79,6 @@ export default function Home() {
             </div>
           </Link>
         </div>
-
-        {/* Recommendation based on weakness pattern */}
-        {weakDim && (
-          <div className="max-w-2xl w-full mb-10">
-            <Link href="/practice?mode=random">
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl px-6 py-5 hover:border-amber-300 hover:shadow-sm transition-all cursor-pointer group">
-                <p className="text-sm text-amber-900 leading-relaxed">
-                  <span className="font-semibold">{t("home.recommendation.prefix")}</span>{" "}
-                  {t(`home.recommendation.weakLabels.${weakDim}`)}
-                </p>
-                <span className="inline-flex items-center gap-1 mt-3 text-xs font-semibold text-amber-700 group-hover:text-amber-900 transition-colors">
-                  {t("home.recommendation.cta")}
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <path d="M2.5 6h7M6 2.5L9.5 6 6 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-              </div>
-            </Link>
-          </div>
-        )}
 
         {/* How it works */}
         <div className="max-w-2xl w-full">
